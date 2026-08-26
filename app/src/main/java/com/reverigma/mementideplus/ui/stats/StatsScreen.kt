@@ -79,7 +79,7 @@ fun StatsScreen(viewModel: StatsViewModel, modifier: Modifier = Modifier) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp
+                start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

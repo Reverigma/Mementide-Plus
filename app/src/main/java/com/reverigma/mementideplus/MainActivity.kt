@@ -5,47 +5,37 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import com.reverigma.mementideplus.ui.components.FloatingDock
-import com.reverigma.mementideplus.ui.components.glassBackgroundModifier
-import androidx.compose.runtime.collectAsState
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.reverigma.mementideplus.ui.anniversary.AddAnniversaryDialog
 import com.reverigma.mementideplus.ui.anniversary.AnniversaryScreen
 import com.reverigma.mementideplus.ui.anniversary.AnniversaryViewModel
+import com.reverigma.mementideplus.ui.components.JournalDock
+import com.reverigma.mementideplus.ui.components.paperBackgroundModifier
 import com.reverigma.mementideplus.ui.home.AddHabitDialog
 import com.reverigma.mementideplus.ui.home.HomeScreen
 import com.reverigma.mementideplus.ui.home.HomeViewModel
@@ -54,9 +44,10 @@ import com.reverigma.mementideplus.ui.settings.SettingsScreen
 import com.reverigma.mementideplus.ui.settings.SettingsViewModel
 import com.reverigma.mementideplus.ui.stats.StatsScreen
 import com.reverigma.mementideplus.ui.stats.StatsViewModel
+import com.reverigma.mementideplus.ui.theme.GlassStyle
+import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
 import com.reverigma.mementideplus.ui.theme.MementideTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -72,27 +63,16 @@ class MainActivity : ComponentActivity() {
                 1 -> false
                 else -> isSystemInDarkTheme()
             }
+            val glassStyle by settingsVm.glassStyle.collectAsState()
+            CompositionLocalProvider(
+                LocalGlassStyle provides if (glassStyle == "frosted") GlassStyle.FROSTED else GlassStyle.IOS
+            ) {
             MementideTheme(darkTheme = isDark) {
-                var selected by remember { mutableStateOf(0) }
                 val homeVm: HomeViewModel = hiltViewModel()
                 val anniVm: AnniversaryViewModel = hiltViewModel()
                 val statsVm: StatsViewModel = hiltViewModel()
                 var showAddHabit by remember { mutableStateOf(false) }
                 var showAddAnni by remember { mutableStateOf(false) }
-
-                // 左右滑动翻页（底部导航联动）；切页时刷新对应页（数据可能被其他页修改，如备份导入）
-                val pagerState = rememberPagerState(initialPage = 0) { 4 }
-                val scope = rememberCoroutineScope()
-                LaunchedEffect(pagerState) {
-                    snapshotFlow { pagerState.currentPage }.collect { page ->
-                        selected = page
-                        when (page) {
-                            0 -> homeVm.refresh()
-                            1 -> anniVm.refresh()
-                            2 -> statsVm.refresh()
-                        }
-                    }
-                }
 
                 val lockEnabled by settingsVm.appLockEnabled.collectAsState()
                 val hasPin by settingsVm.hasPin.collectAsState()
@@ -107,56 +87,80 @@ class MainActivity : ComponentActivity() {
                     return@MementideTheme
                 }
 
-                // 全局唯一背景层：Pager 翻页时背景连续不拼接，页面内容浮在其上滑动
+                // 全局唯一背景层：纸感渐变 + 柔光，页面内容浮在其上
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(glassBackgroundModifier())
+                        .then(paperBackgroundModifier())
                 ) {
-                // 内容层：全屏滚动（Scaffold 只负责系统栏 insets，无顶栏/底栏占位）
-                Scaffold(
-                    containerColor = Color.Transparent
-                ) { padding ->
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize().padding(padding)
-                    ) { page ->
-                        when (page) {
-                            0 -> HomeScreen(homeVm, Modifier.fillMaxSize(), onAddHabit = { showAddHabit = true })
-                            1 -> AnniversaryScreen(anniVm, Modifier.fillMaxSize(), onAddAnniversary = { showAddAnni = true })
-                            2 -> StatsScreen(statsVm, Modifier.fillMaxSize())
-                            3 -> SettingsScreen(settingsVm, Modifier.fillMaxSize())
+                    val navController = rememberNavController()
+                    val backStackEntry by navController.currentBackStackEntryAsState()
+                    val currentRoute = backStackEntry?.destination?.route
+                    val selected = when (currentRoute) {
+                        "anniversary" -> 1
+                        "stats" -> 2
+                        "settings" -> 3
+                        else -> 0
+                    }
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = "today",
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        composable("today") {
+                            HomeScreen(homeVm, Modifier.fillMaxSize(), onAddHabit = { showAddHabit = true })
+                        }
+                        composable("anniversary") {
+                            AnniversaryScreen(anniVm, Modifier.fillMaxSize(), onAddAnniversary = { showAddAnni = true })
+                        }
+                        composable("stats") {
+                            StatsScreen(statsVm, Modifier.fillMaxSize())
+                        }
+                        composable("settings") {
+                            SettingsScreen(settingsVm, Modifier.fillMaxSize())
                         }
                     }
-                }
-                // 覆盖层：只留悬浮 Dock + FAB（标题已回归各页内容流，不占额外区域、不遮挡内容）
-                Box(Modifier.fillMaxSize()) {
-                    // FAB（在 Dock 上方）
-                    if (selected != 2 && selected != 3) {
-                        FloatingActionButton(
-                            onClick = { if (selected == 0) showAddHabit = true else showAddAnni = true },
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            elevation = FloatingActionButtonDefaults.elevation(
-                                defaultElevation = 0.dp,
-                                pressedElevation = 2.dp
-                            ),
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 20.dp, bottom = 104.dp)
-                        ) {
-                            Icon(Icons.Filled.Add, "添加")
+
+                    // 覆盖层：悬浮纸感 Dock + FAB（不占内容流空间）
+                    Box(Modifier.fillMaxSize()) {
+                        if (selected != 2 && selected != 3) {
+                            FloatingActionButton(
+                                onClick = { if (selected == 0) showAddHabit = true else showAddAnni = true },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                elevation = FloatingActionButtonDefaults.elevation(
+                                    defaultElevation = 0.dp,
+                                    pressedElevation = 2.dp
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .navigationBarsPadding()
+                                    .padding(end = 20.dp, bottom = 104.dp)
+                            ) {
+                                Icon(Icons.Filled.Add, "添加")
+                            }
                         }
+                        JournalDock(
+                            selected = selected,
+                            onSelect = { index ->
+                                val route = when (index) {
+                                    1 -> "anniversary"
+                                    2 -> "stats"
+                                    3 -> "settings"
+                                    else -> "today"
+                                }
+                                navController.navigate(route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
                     }
-                    // 悬浮胶囊 Dock（覆盖层）
-                    FloatingDock(
-                        selected = selected,
-                        onSelect = { scope.launch { pagerState.scrollToPage(it) } },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
                 }
-                }   // 全局背景 Box 闭合
 
                 if (showAddHabit) {
                     AddHabitDialog(
@@ -176,6 +180,7 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+            }
             }
         }
     }

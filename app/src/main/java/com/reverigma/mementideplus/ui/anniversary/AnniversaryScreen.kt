@@ -93,7 +93,7 @@ fun AnniversaryScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp
+            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

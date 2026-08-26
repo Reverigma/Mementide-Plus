@@ -57,6 +57,9 @@ class SettingsViewModel @Inject constructor(
     /** 更新源："gitee"（默认，境内访问快）或 "github"。 */
     val updateSource: StateFlow<String> = appSettings.updateSource
 
+    /** 玻璃风格："ios"（iOS液态玻璃）或 "frosted"（磨砂玻璃）。 */
+    val glassStyle: StateFlow<String> = appSettings.glassStyle
+
     /** 本次运行中的「是否处于加锁态」——由后台返回逻辑控制。 */
     private val _isLocked = MutableStateFlow(false)
 
@@ -84,6 +87,7 @@ class SettingsViewModel @Inject constructor(
     fun setStatsViewOrder(order: String) = appSettings.setStatsViewOrder(order)
     fun setPosterTap(enabled: Boolean) = appSettings.setPosterTap(enabled)
     fun setUpdateSource(source: String) = appSettings.setUpdateSource(source)
+    fun setGlassStyle(style: String) = appSettings.setGlassStyle(style)
 
     /** 检查更新状态：手动触发，不自动检查、不强制更新。 */
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)

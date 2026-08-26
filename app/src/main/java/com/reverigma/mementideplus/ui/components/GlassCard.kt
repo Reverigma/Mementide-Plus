@@ -1,10 +1,10 @@
 package com.reverigma.mementideplus.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,79 +16,50 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import com.reverigma.mementideplus.ui.theme.GlassStyle
+import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
 
 /**
- * 液态玻璃卡片（iOS 26 Liquid Glass 质感）：
- * - 玻璃底：顶部亮 → 底部暗的垂直渐变（透光厚度）
- * - 内高光：卡片内部上沿一道白色渐变光带（玻璃上沿反光）
- * - 边缘融化：底部渐变为全透明，卡片"融"进背景（iOS 玻璃标志性特征）
- * - 高光描边：上沿亮白线 → 下沿渐隐（边缘反光）
- * - 大圆角 + 柔和悬浮阴影
+ * 玻璃卡片（iOS 液态玻璃 / 磨砂玻璃，按设置切换）：
+ * - 半透明玻璃底（透出背景渐变），顶部一道高光（玻璃上沿反光）
+ * - 大圆角 + 柔和阴影
+ * - iOS：半透稍实（内容通透）；磨砂：更透更"雾"
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(20.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    // 白毛玻璃底：顶部亮 → 底部微暗（浅色 90%+ 白，深色白玻璃）
-    val glass = if (isDark) {
-        Brush.verticalGradient(
-            0f to Color(0x30FFFFFF),   // 顶部 19% 白
-            0.55f to Color(0x22FFFFFF), // 中部 13%
-            1f to Color(0x1AFFFFFF)     // 底部 10%
-        )
-    } else {
-        Brush.verticalGradient(
-            0f to Color(0xFBFFFFFF),   // 顶部 98% 白
-            0.55f to Color(0xF0FFFFFF), // 中部 94%
-            1f to Color(0xE4FFFFFF)     // 底部 89%
-        )
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val surface = MaterialTheme.colorScheme.surface
+    val style = LocalGlassStyle.current
+    val base = when (style) {
+        GlassStyle.IOS -> if (dark) 0.55f else 0.62f
+        GlassStyle.FROSTED -> if (dark) 0.36f else 0.42f
     }
-    // 内高光光带：卡片上沿一道亮白渐变
-    val innerGlow = if (isDark) {
-        Brush.verticalGradient(
-            0f to Color(0x59FFFFFF),
-            0.22f to Color(0x14FFFFFF),
-            1f to Color(0x00FFFFFF)
-        )
-    } else {
-        Brush.verticalGradient(
-            0f to Color(0xB3FFFFFF),
-            0.25f to Color(0x40FFFFFF),
-            1f to Color(0x00FFFFFF)
-        )
-    }
-    // 高光描边：上沿亮白 → 中段 50% → 底部渐隐
-    val borderBrush = if (isDark) {
-        Brush.verticalGradient(
-            listOf(Color(0x80FFFFFF), Color(0x33FFFFFF), Color(0x0DFFFFFF))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color(0xFFFFFFFF), Color(0xB3FFFFFF), Color(0x33FFFFFF))
-        )
-    }
-    val shadowColor = if (isDark) Color(0x50000000) else Color(0x1E64748B) // 浅色用中性蓝灰阴影，不用紫色光晕
+    val glass = Brush.verticalGradient(listOf(
+        surface.copy(alpha = base),
+        surface.copy(alpha = base * 0.58f)
+    ))
+    val specular = Brush.verticalGradient(listOf(
+        Color.White.copy(alpha = if (dark) 0.14f else 0.45f),
+        Color.Transparent
+    ))
+    val shadowColor = if (dark) Color(0x66000000) else Color(0x3A3C3127)
 
     Box(
         modifier = modifier
-            .shadow(
-                elevation = 12.dp,
-                shape = shape,
-                spotColor = shadowColor,
-                ambientColor = shadowColor
-            )
+            .shadow(8.dp, shape, spotColor = shadowColor, ambientColor = shadowColor)
             .clip(shape)
             .background(glass)
-            .border(width = 2.dp, brush = borderBrush, shape = shape)
     ) {
-        // 内高光光带（玻璃上沿反光）
+        // 顶部玻璃高光（玻璃上沿反光），在内容之下
         Box(
             Modifier
-                .fillMaxSize()
-                .background(innerGlow)
+                .fillMaxWidth()
+                .height(16.dp)
+                .background(specular)
         )
         content()
     }

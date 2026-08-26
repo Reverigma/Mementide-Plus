@@ -1,0 +1,175 @@
+package com.reverigma.mementideplus.ui.components
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverigma.mementideplus.ui.theme.GlassStyle
+import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
+
+/**
+ * 真正意义上的"悬浮玻璃胶囊"底部导航：
+ * - 整条为胶囊（stadium）形，**半透明玻璃**：内容从下方穿过并透出来（不是不透明贴图）
+ * - 顶部一道高光（玻璃上沿反光）+ 柔和阴影（浮在内容之上）
+ * - 选中项为内部**滑动的小胶囊**（玻璃质感），带弹性动画
+ */
+@Composable
+fun JournalDock(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tabs = listOf(
+        Triple(Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle, "今日"),
+        Triple(Icons.Filled.Cake, Icons.Outlined.Cake, "纪念日"),
+        Triple(Icons.Filled.BarChart, Icons.Outlined.BarChart, "统计"),
+        Triple(Icons.Filled.Settings, Icons.Outlined.Settings, "设置")
+    )
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outline
+    val style = LocalGlassStyle.current
+    val capsule = when (style) {
+        GlassStyle.IOS -> if (isDark) {
+            Brush.verticalGradient(listOf(surface.copy(alpha = 0.50f), surface.copy(alpha = 0.34f)))
+        } else {
+            Brush.verticalGradient(listOf(surface.copy(alpha = 0.58f), surface.copy(alpha = 0.42f)))
+        }
+        GlassStyle.FROSTED -> if (isDark) {
+            Brush.verticalGradient(listOf(surface.copy(alpha = 0.34f), surface.copy(alpha = 0.22f)))
+        } else {
+            Brush.verticalGradient(listOf(surface.copy(alpha = 0.44f), surface.copy(alpha = 0.28f)))
+        }
+    }
+    // 顶部高光（玻璃上沿反光）
+    val specular = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = if (isDark) 0.20f else 0.60f), Color.Transparent)
+    )
+    val shadowColor = if (isDark) Color(0x73000000) else Color(0x453C3127)
+    val pillColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        val cellWidth = maxWidth / tabs.size
+        // 选中胶囊滑动位置（弹性）
+        val pillOffset by animateDpAsState(
+            targetValue = cellWidth * selected + 6.dp,
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+            label = "dockPill"
+        )
+        val pillWidth = cellWidth - 12.dp
+
+        // 玻璃胶囊本体
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = RoundedCornerShape(30.dp),
+                    spotColor = shadowColor,
+                    ambientColor = shadowColor
+                )
+                .clip(RoundedCornerShape(30.dp))
+                .background(capsule)
+                .border(1.dp, outline.copy(alpha = 0.6f), RoundedCornerShape(30.dp))
+        ) {
+            // 顶部玻璃高光
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .background(specular)
+            )
+            // 滑动选中胶囊
+            Box(
+                Modifier
+                    .offset(x = pillOffset)
+                    .width(pillWidth)
+                    .fillMaxHeight()
+                    .padding(vertical = 8.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(pillColor)
+            )
+            // tab 内容
+            Row(Modifier.fillMaxSize()) {
+                tabs.forEachIndexed { i, (filled, outlined, label) ->
+                    val isSel = selected == i
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelect(i) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = if (isSel) filled else outlined,
+                                contentDescription = label,
+                                tint = if (isSel) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(if (isSel) 24.dp else 22.dp)
+                                    .graphicsLayer {
+                                        val s = if (isSel) 1f else 0.92f
+                                        scaleX = s; scaleY = s
+                                    }
+                            )
+                            Text(
+                                label,
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                color = if (isSel) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
