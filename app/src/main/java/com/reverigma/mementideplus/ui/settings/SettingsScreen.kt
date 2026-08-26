@@ -46,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,9 +91,18 @@ fun SettingsScreen(
     val statsViewOrder by viewModel.statsViewOrder.collectAsState()
     val posterTap by viewModel.posterTap.collectAsState()
     val updateSource by viewModel.updateSource.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     var showSetPin by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+
+    // 状态提示 4 秒后自动消失
+    LaunchedEffect(status) {
+        if (status != null) {
+            kotlinx.coroutines.delay(4000)
+            status = null
+        }
+    }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -412,7 +422,6 @@ fun SettingsScreen(
             }
 
             // 检查更新
-            val updateState by viewModel.updateState.collectAsState()
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -560,7 +569,7 @@ fun SettingsScreen(
     }
 
     // 检查更新结果对话框（仅提示，不强制；下载与应用内完成）
-    when (val us = viewModel.updateState.collectAsState().value) {
+    when (val us = updateState) {
         is UpdateCheckState.HasUpdate -> {
             AlertDialog(
                 onDismissRequest = { viewModel.dismissUpdate() },
@@ -584,16 +593,28 @@ fun SettingsScreen(
                 title = { Text("正在下载更新") },
                 text = {
                     Column {
-                        LinearProgressIndicator(
-                            progress = { us.progress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "已下载 ${(us.progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (us.progress >= 0f) {
+                            // 服务端返回了总长度：显示确定进度条 + 百分比
+                            LinearProgressIndicator(
+                                progress = { us.progress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "已下载 ${(us.progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            // 未返回总长度（-1）：不确定进度条
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "正在下载…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 confirmButton = {
@@ -608,7 +629,11 @@ fun SettingsScreen(
                 text = { Text("新版本已下载完成，是否现在安装？") },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (!context.packageManager.canRequestPackageInstalls()) {
+                        // 安装前校验文件确实存在（可能被系统清理或损坏）
+                        if (!File(us.filePath).exists() || File(us.filePath).length() <= 0) {
+                            status = "安装包不存在或已损坏，请重新下载"
+                            viewModel.dismissUpdate()
+                        } else if (!context.packageManager.canRequestPackageInstalls()) {
                             // 未授权「安装未知应用」，先引导去系统设置授权
                             context.startActivity(
                                 Intent(

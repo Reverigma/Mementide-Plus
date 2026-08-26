@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.ui.components.GlassCard
 import com.reverigma.mementideplus.ui.components.HabitIcon
+import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.ui.components.PosterDialog
 import com.reverigma.mementideplus.ui.home.dialogs.BackfillDateDialog
 import com.reverigma.mementideplus.util.AchievementCardGenerator
@@ -100,6 +101,9 @@ fun HomeScreen(
     var habitToEdit by remember { mutableStateOf<Habit?>(null) }
     var habitToDelete by remember { mutableStateOf<Habit?>(null) }
     var habitPoster by remember { mutableStateOf<HabitItem?>(null) }
+
+    // 回前台/跨天时按最新日期刷新（今天/周一起点变化）
+    OnResumeRefresh(onResume = viewModel::refresh)
 
     // 列表：标题在内容流内（不占额外区域、不遮挡），底部给悬浮 Dock 留出可视空间
     LazyColumn(
@@ -193,7 +197,18 @@ fun HomeScreen(
             sizeDp = 280,
             tint = Color(posterItem.habit.colorInt)
         )
-        val bmp = remember(posterItem.habit.id, posterItem.doneToday, posterItem.streak) {
+        // key 需含海报展示字段：改名称/图标/颜色/背景图后海报要随之更新
+        val bmp = remember(
+            posterItem.habit.id,
+            posterItem.doneToday,
+            posterItem.streak,
+            posterItem.totalDone,
+            posterItem.thisWeekDone,
+            posterItem.habit.name,
+            posterItem.habit.iconName,
+            posterItem.habit.colorInt,
+            posterItem.habit.imagePath
+        ) {
             val bg = posterItem.habit.imagePath.ifBlank { null }?.let { ImageStore.decodeScaled(it) }
             AchievementCardGenerator.generate(
                 posterItem.habit,

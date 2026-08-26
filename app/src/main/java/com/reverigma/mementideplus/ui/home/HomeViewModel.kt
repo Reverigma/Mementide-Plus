@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverigma.mementideplus.data.model.Habit
+import com.reverigma.mementideplus.data.model.HabitRecord
 import com.reverigma.mementideplus.data.repo.HabitRepository
 import com.reverigma.mementideplus.data.settings.AppSettings
 import com.reverigma.mementideplus.util.DateUtils
@@ -11,8 +12,11 @@ import com.reverigma.mementideplus.widget.HabitWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
@@ -39,8 +43,20 @@ class HomeViewModel @Inject constructor(
     private val appSettings: AppSettings
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(HomeUiState())
-    val uiState: StateFlow<HomeUiState> = _uiState
+    /** 强制重算信号：跨天/回前台时触发，让日期标签与打卡状态按最新日期刷新 */
+    private val refreshTick = MutableStateFlow(0L)
+
+    /**
+     * 响应式聚合：习惯表 + 全部打卡记录（一次查询，消除逐习惯 N+1）。
+     * 数据变更（打卡/补录/编辑/删除）由 Room Flow 自动推送；跨天由 refreshTick 强制重算。
+     */
+    val uiState: StateFlow<HomeUiState> = combine(
+        repo.habits(),
+        repo.allRecords(),
+        refreshTick
+    ) { habits, records, _ ->
+        buildUiState(habits, records)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     /** 高级模式：卡片显示补录/编辑/删除按钮。 */
     val advancedMode: StateFlow<Boolean> = appSettings.advancedMode
@@ -48,30 +64,34 @@ class HomeViewModel @Inject constructor(
     /** 点击卡片 emoji 弹出海报预览。 */
     val posterTap: StateFlow<Boolean> = appSettings.posterTap
 
-    init { refresh() }
+    /** 回前台 / 切页 / 跨天时调用，强制按当前日期重算 */
+    fun refresh() {
+        refreshTick.value++
+    }
 
-    private fun refresh() {
-        viewModelScope.launch {
-            val habitList = repo.habits().first()
-            val today = DateUtils.todayStr()
-            val mon = DateUtils.thisWeekMonday(today)
-            val items = habitList.map { h ->
-                val doneDates = repo.getDoneDates(h.id)
-                HabitItem(
-                    habit = h,
-                    doneToday = doneDates.contains(today),
-                    streak = DateUtils.currentStreak(doneDates, today),
-                    totalDone = doneDates.size,
-                    thisWeekDone = doneDates.count { it >= mon }
-                )
-            }
-            _uiState.value = HomeUiState(
-                items = items,
-                dateLabel = DateUtils.formatTodayLabel(),
-                doneCount = items.count { it.doneToday },
-                total = items.size
+    private fun buildUiState(habits: List<Habit>, records: List<HabitRecord>): HomeUiState {
+        val today = DateUtils.todayStr()
+        val mon = DateUtils.thisWeekMonday(today)
+        val doneByHabit = records
+            .filter { it.done }
+            .groupBy { it.habitId }
+            .mapValues { (_, rs) -> rs.map { it.date }.toSet() }
+        val items = habits.map { h ->
+            val doneDates = doneByHabit[h.id] ?: emptySet()
+            HabitItem(
+                habit = h,
+                doneToday = today in doneDates,
+                streak = DateUtils.currentStreak(doneDates, today),
+                totalDone = doneDates.size,
+                thisWeekDone = doneDates.count { it >= mon }
             )
         }
+        return HomeUiState(
+            items = items,
+            dateLabel = DateUtils.formatTodayLabel(),
+            doneCount = items.count { it.doneToday },
+            total = items.size
+        )
     }
 
     fun toggleToday(habit: Habit) {

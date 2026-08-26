@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (API 31+)：系统备份/迁移时排除 PIN 哈希文件，防止离线爆破 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="mementide_pin.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="mementide_pin.xml" />
+    </device-transfer>
+</data-extraction-rules>

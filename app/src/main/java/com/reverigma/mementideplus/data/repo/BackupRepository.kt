@@ -1,9 +1,13 @@
 package com.reverigma.mementideplus.data.repo
 
+import androidx.room.withTransaction
 import com.reverigma.mementideplus.data.dao.AnniversaryDao
 import com.reverigma.mementideplus.data.dao.HabitDao
 import com.reverigma.mementideplus.data.dao.HabitRecordDao
+import com.reverigma.mementideplus.data.db.AppDatabase
 import com.reverigma.mementideplus.data.model.Anniversary
+import com.reverigma.mementideplus.data.model.CALENDAR_LUNAR
+import com.reverigma.mementideplus.data.model.CALENDAR_SOLAR
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.model.HabitRecord
 import com.reverigma.mementideplus.data.model.REPEAT_YEARLY
@@ -21,6 +25,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class BackupRepository @Inject constructor(
+    private val db: AppDatabase,
     private val habitDao: HabitDao,
     private val recordDao: HabitRecordDao,
     private val anniDao: AnniversaryDao
@@ -45,6 +50,7 @@ class BackupRepository @Inject constructor(
                 put("imagePath", h.imagePath)
                 put("colorInt", h.colorInt)
                 put("targetPerWeek", h.targetPerWeek)
+                put("sortOrder", h.sortOrder)
                 put("createdAt", h.createdAt)
             })
         }
@@ -56,6 +62,7 @@ class BackupRepository @Inject constructor(
                 put("habitId", r.habitId)
                 put("date", r.date)
                 put("done", r.done)
+                put("timestamp", r.timestamp)
             })
         }
         root.put("records", jr)
@@ -72,6 +79,7 @@ class BackupRepository @Inject constructor(
                 put("date", a.date)
                 put("repeatType", a.repeatType)
                 put("note", a.note)
+                put("calendarType", a.calendarType)
                 put("createdAt", a.createdAt)
             })
         }
@@ -80,12 +88,18 @@ class BackupRepository @Inject constructor(
         root.toString(2)
     }
 
-    /** 导入并覆盖现有数据，返回导入的记录总条数。 */
+    /**
+     * 导入并覆盖现有数据，返回导入的记录总条数。
+     * 整体在单个数据库事务中执行：任一步失败则回滚，不会出现"删光了却没写入"的数据丢失。
+     */
     suspend fun importJson(json: String): Int = withContext(Dispatchers.IO) {
         val root = JSONObject(json)
+        if (root.optString("app") != "Mementide Plus") {
+            throw IllegalArgumentException("文件格式不正确：不是 Mementide Plus 的备份文件")
+        }
 
         val habits = mutableListOf<Habit>()
-        val jh = root.getJSONArray("habits")
+        val jh = root.optJSONArray("habits") ?: JSONArray()
         for (i in 0 until jh.length()) {
             val o = jh.getJSONObject(i)
             habits.add(
@@ -97,26 +111,28 @@ class BackupRepository @Inject constructor(
                     imagePath = o.optString("imagePath", ""),
                     colorInt = o.optInt("colorInt", 0xFF4F46E5.toInt()),
                     targetPerWeek = o.optInt("targetPerWeek", 7),
+                    sortOrder = o.optInt("sortOrder", i),
                     createdAt = o.optLong("createdAt", System.currentTimeMillis())
                 )
             )
         }
 
         val records = mutableListOf<HabitRecord>()
-        val jr = root.getJSONArray("records")
+        val jr = root.optJSONArray("records") ?: JSONArray()
         for (i in 0 until jr.length()) {
             val o = jr.getJSONObject(i)
             records.add(
                 HabitRecord(
                     habitId = o.getString("habitId"),
                     date = o.getString("date"),
-                    done = o.optBoolean("done", true)
+                    done = o.optBoolean("done", true),
+                    timestamp = o.optLong("timestamp", 0L)
                 )
             )
         }
 
         val annis = mutableListOf<Anniversary>()
-        val ja = root.getJSONArray("anniversaries")
+        val ja = root.optJSONArray("anniversaries") ?: JSONArray()
         for (i in 0 until ja.length()) {
             val o = ja.getJSONObject(i)
             annis.add(
@@ -130,17 +146,24 @@ class BackupRepository @Inject constructor(
                     date = o.getString("date"),
                     repeatType = o.optString("repeatType", REPEAT_YEARLY),
                     note = o.optString("note", ""),
+                    // 旧版备份（≤v0.5.39）没有 calendarType 字段：按 date 格式推断
+                    // （公历 "yyyy-MM-dd" 三段；农历存 "MM-dd" 两段，误判为公历会导致倒计时解析崩溃）
+                    calendarType = o.optString("calendarType", "").ifEmpty {
+                        if (o.getString("date").split("-").size == 3) CALENDAR_SOLAR else CALENDAR_LUNAR
+                    },
                     createdAt = o.optLong("createdAt", System.currentTimeMillis())
                 )
             )
         }
 
-        habitDao.deleteAll()
-        recordDao.deleteAll()
-        anniDao.deleteAll()
-        if (habits.isNotEmpty()) habitDao.insertAll(habits)
-        if (records.isNotEmpty()) recordDao.insertAll(records)
-        if (annis.isNotEmpty()) anniDao.insertAll(annis)
+        db.withTransaction {
+            habitDao.deleteAll()
+            recordDao.deleteAll()
+            anniDao.deleteAll()
+            if (habits.isNotEmpty()) habitDao.insertAll(habits)
+            if (records.isNotEmpty()) recordDao.insertAll(records)
+            if (annis.isNotEmpty()) anniDao.insertAll(annis)
+        }
 
         habits.size + records.size + annis.size
     }

@@ -12,8 +12,10 @@ import com.reverigma.mementideplus.util.AnniversaryCountdown
 import com.reverigma.mementideplus.util.DateUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
@@ -33,8 +35,20 @@ class AnniversaryViewModel @Inject constructor(
     private val appSettings: AppSettings
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AnniversaryUiState())
-    val uiState: StateFlow<AnniversaryUiState> = _uiState
+    /** 强制重算信号：跨天/回前台/切页时触发，按最新日期重算倒计时 */
+    private val refreshTick = MutableStateFlow(0L)
+
+    /** 响应式：纪念日表变化（增删改）自动推送；跨天由 refreshTick 强制重算 */
+    val uiState: StateFlow<AnniversaryUiState> = combine(
+        repo.anniversaries(),
+        refreshTick
+    ) { list, _ ->
+        val today = DateUtils.todayStr()
+        AnniversaryUiState(
+            list.map { a -> AnniversaryItem(a, AnniversaryCountdown.countdownDays(a, today)) }
+                .sortedBy { it.countdownDays }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AnniversaryUiState())
 
     /** 高级模式：卡片显示编辑/删除按钮。 */
     val advancedMode: StateFlow<Boolean> = appSettings.advancedMode
@@ -42,17 +56,9 @@ class AnniversaryViewModel @Inject constructor(
     /** 点击卡片 emoji 弹出海报预览。 */
     val posterTap: StateFlow<Boolean> = appSettings.posterTap
 
-    init { refresh() }
-
-    private fun refresh() {
-        viewModelScope.launch {
-            val list = repo.anniversaries().first()
-            val today = DateUtils.todayStr()
-            val items = list.map { a ->
-                AnniversaryItem(a, AnniversaryCountdown.countdownDays(a, today))
-            }.sortedBy { it.countdownDays }
-            _uiState.value = AnniversaryUiState(items)
-        }
+    /** 回前台 / 切页 / 跨天时调用，强制按当前日期重算倒计时 */
+    fun refresh() {
+        refreshTick.value++
     }
 
     fun add(name: String, iconName: String, colorInt: Int, date: String, repeatType: String, note: String, calendarType: String, imagePath: String = "") {

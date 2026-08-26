@@ -6,11 +6,14 @@
     <!-- 应用内下载新版 APK 后唤起系统安装界面所需（Android 8+ 未知来源安装） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 设备重启后重新挂载每日提醒（AlarmManager 闹钟不跨重启） -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name="com.reverigma.mementideplus.MementidePlusApp"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -39,6 +42,17 @@
         <receiver
             android:name="com.reverigma.mementideplus.reminder.ReminderReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name="com.reverigma.mementideplus.reminder.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -11,9 +11,6 @@ interface HabitRecordDao {
     suspend fun get(habitId: String, date: String): HabitRecord?
 
     @Query("SELECT habitId FROM habit_records WHERE date = :date AND done = 1")
-    fun observeDoneHabitIds(date: String): Flow<List<String>>
-
-    @Query("SELECT habitId FROM habit_records WHERE date = :date AND done = 1")
     suspend fun getDoneHabitIds(date: String): List<String>
 
     @Query("SELECT date FROM habit_records WHERE habitId = :habitId AND done = 1")
@@ -40,6 +37,10 @@ interface HabitRecordDao {
 
     @Query("DELETE FROM habit_records WHERE habitId = :habitId AND date = :date")
     suspend fun delete(habitId: String, date: String)
+
+    /** 删除某习惯的全部打卡记录（删除习惯时级联清理，避免统计残留孤儿记录） */
+    @Query("DELETE FROM habit_records WHERE habitId = :habitId")
+    suspend fun deleteByHabit(habitId: String)
 
     @Query("DELETE FROM habit_records")
     suspend fun deleteAll()

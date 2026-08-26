@@ -1,6 +1,7 @@
 package com.reverigma.mementideplus.ui.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import com.reverigma.mementideplus.ui.components.GlassCard
+import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.util.DateUtils
 @Composable
 fun StatsScreen(viewModel: StatsViewModel, modifier: Modifier = Modifier) {
@@ -63,6 +65,8 @@ fun StatsScreen(viewModel: StatsViewModel, modifier: Modifier = Modifier) {
     // 点击月历日期查看当天打卡详情
     var detailDay by remember { mutableStateOf<String?>(null) }
     val detailNames = detailDay?.let { state.dayDetails[it].orEmpty() } ?: emptyList()
+    // 回前台/跨天时按最新日期重算统计
+    OnResumeRefresh(onResume = viewModel::refresh)
     // 按设置顺序排列视图
     val views = buildList {
         if (showMonth) add("month")
@@ -150,7 +154,6 @@ fun StatsScreen(viewModel: StatsViewModel, modifier: Modifier = Modifier) {
                                 Spacer(Modifier.height(12.dp))
                                 MonthCalendar(
                                     cells = state.monthCells,
-                                    activeHabits = state.activeHabits,
                                     onDayClick = { detailDay = it }
                                 )
                             }
@@ -413,7 +416,7 @@ private fun EmptyStats() {
 }
 
 @Composable
-private fun MonthCalendar(cells: List<MonthCell>, activeHabits: Int, onDayClick: (String) -> Unit) {
+private fun MonthCalendar(cells: List<MonthCell>, onDayClick: (String) -> Unit) {
     val weekdayLabels = listOf("日", "一", "二", "三", "四", "五", "六")
     Column {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -440,7 +443,8 @@ private fun MonthCalendar(cells: List<MonthCell>, activeHabits: Int, onDayClick:
                         if (cell.date == null) {
                             Box(modifier = Modifier.size(34.dp))
                         } else {
-                            val color = cellColor(cell.count, activeHabits)
+                            val color = cellColor(cell.count)
+                            // 「今天」用主色描边圆环标识（不叠加半透明底色盖住密度色）
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
@@ -449,15 +453,12 @@ private fun MonthCalendar(cells: List<MonthCell>, activeHabits: Int, onDayClick:
                                         if (cell.count > 0) color
                                         else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f)
                                     )
-                                    .clickable { onDayClick(cell.date) }
                                     .then(
                                         if (cell.isToday) {
-                                            Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                            Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
                                         } else Modifier
-                                    ),
+                                    )
+                                    .clickable { onDayClick(cell.date) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -481,7 +482,7 @@ private fun MonthCalendar(cells: List<MonthCell>, activeHabits: Int, onDayClick:
             )
             Spacer(Modifier.width(6.dp))
             listOf(0, 1, 2, 3).forEach { level ->
-                val c = cellColor(level, activeHabits.coerceAtLeast(1))
+                val c = cellColor(level)
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 2.dp)
@@ -502,7 +503,7 @@ private fun MonthCalendar(cells: List<MonthCell>, activeHabits: Int, onDayClick:
 
 /** 按完成数映射颜色：0 灰、1 浅、2 中、3+ 深（使用习惯主色阶） */
 @Composable
-private fun cellColor(count: Int, activeHabits: Int): Color {
+private fun cellColor(count: Int): Color {
     val base = MaterialTheme.colorScheme.primary
     return when {
         count <= 0 -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)

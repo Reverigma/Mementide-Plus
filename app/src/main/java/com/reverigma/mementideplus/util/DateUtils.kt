@@ -1,12 +1,8 @@
 package com.reverigma.mementideplus.util
 
-import com.reverigma.mementideplus.data.model.REPEAT_MONTHLY
-import com.reverigma.mementideplus.data.model.REPEAT_NONE
-import com.reverigma.mementideplus.data.model.REPEAT_YEARLY
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 object DateUtils {
@@ -53,43 +49,5 @@ object DateUtils {
         val t = parse(today)
         val back = (t.dayOfWeek.value - 1).toLong()
         return t.minusDays(back).format(ISO)
-    }
-
-    /** 计算下一次纪念日（含重复规则） */
-    fun nextOccurrence(base: LocalDate, repeat: String, today: LocalDate): LocalDate {
-        return when (repeat) {
-            REPEAT_NONE -> base
-            REPEAT_YEARLY -> {
-                var c = base.withYear(today.year)
-                if (c < today) c = c.plusYears(1)
-                c
-            }
-            REPEAT_MONTHLY -> {
-                val day = base.dayOfMonth
-                var c = if (day <= today.lengthOfMonth()) {
-                    today.withDayOfMonth(day)
-                } else {
-                    today.withDayOfMonth(today.lengthOfMonth())
-                }
-                while (c < today) {
-                    val nm = c.plusMonths(1)
-                    c = if (day <= nm.lengthOfMonth()) {
-                        nm.withDayOfMonth(day)
-                    } else {
-                        nm.withDayOfMonth(nm.lengthOfMonth())
-                    }
-                }
-                c
-            }
-            else -> base
-        }
-    }
-
-    /** 距下一次纪念日的天数：>=0 还有N天；<0 已过N天（仅不重复类型可能为负） */
-    fun countdownDays(date: String, repeat: String, today: String): Long {
-        val base = parse(date)
-        val t = parse(today)
-        val next = nextOccurrence(base, repeat, t)
-        return ChronoUnit.DAYS.between(t, next)
     }
 }

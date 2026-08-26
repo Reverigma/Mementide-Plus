@@ -111,12 +111,14 @@ class SettingsViewModel @Inject constructor(
         val st = _updateState.value as? UpdateCheckState.HasUpdate ?: return
         viewModelScope.launch {
             _updateState.value = UpdateCheckState.Downloading(0f)
-            val file = File(appContext.cacheDir, "share/mementide-update.apk")
+            // 用 filesDir 而非 cacheDir：cacheDir 可能被系统清理，下载中断会导致安装时文件丢失
+            val file = File(appContext.filesDir, "share/mementide-update.apk")
             file.parentFile?.mkdirs()
             file.delete()
             val ok = UpdateChecker.downloadApk(st.apkUrl, file) { done, total ->
-                val progress = if (total > 0) done.toFloat() / total else 0f
-                _updateState.value = UpdateCheckState.Downloading(progress.coerceIn(0f, 1f))
+                // total<=0 表示服务端未返回长度（-1），传 -1 让 UI 显示不确定进度
+                val progress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f
+                _updateState.value = UpdateCheckState.Downloading(progress)
             }
             _updateState.value = if (ok && file.length() > 0) {
                 UpdateCheckState.DownloadReady(file.absolutePath)

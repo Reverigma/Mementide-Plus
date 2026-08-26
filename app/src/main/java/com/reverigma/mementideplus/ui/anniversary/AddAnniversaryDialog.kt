@@ -74,9 +74,29 @@ fun AddAnniversaryDialog(
     var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
     var calendarType by remember(initial?.id) { mutableStateOf(initial?.calendarType ?: CALENDAR_SOLAR) }
     var imagePath by remember(initial?.id) { mutableStateOf(initial?.imagePath ?: "") }
-    // 农历选择：月份 1-12、日 1-30
-    var lunarMonth by remember(initial?.id) { mutableStateOf(initial?.date?.split("-")?.getOrNull(0)?.toIntOrNull() ?: 1) }
-    var lunarDay by remember(initial?.id) { mutableStateOf(initial?.date?.split("-")?.getOrNull(1)?.toIntOrNull() ?: 1) }
+    // 农历选择：月份 1-12、日 1-30。
+    // 注意：公历 date 是 "yyyy-MM-dd"，农历 date 存 "MM-dd"——不能用同一套 split 解析，
+    // 否则编辑公历纪念日时会拿年份当农历月份，导致 LunarCalendar.lunarLabel 数组越界崩溃。
+    val initialLunar = remember(initial?.id) {
+        if (initial?.calendarType == CALENDAR_LUNAR) {
+            val parts = initial.date.split("-")
+            Pair(
+                parts.getOrNull(0)?.toIntOrNull()?.coerceIn(1, 12) ?: 1,
+                parts.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 1
+            )
+        } else {
+            // 公历/新建：把当前选择的公历日期转成农历作为默认值，用户可再改
+            val solar = try {
+                DateUtils.parse(initial?.date ?: DateUtils.todayStr())
+            } catch (_: Exception) {
+                java.time.LocalDate.now()
+            }
+            val l = LunarCalendar.solarToLunar(solar)
+            Pair(l[1].coerceIn(1, 12), l[2].coerceIn(1, 30))
+        }
+    }
+    var lunarMonth by remember(initial?.id) { mutableStateOf(initialLunar.first) }
+    var lunarDay by remember(initial?.id) { mutableStateOf(initialLunar.second) }
     var showPicker by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -135,7 +155,24 @@ fun AddAnniversaryDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = calendarType == CALENDAR_SOLAR,
-                        onClick = { calendarType = CALENDAR_SOLAR },
+                        onClick = {
+                            if (calendarType == CALENDAR_LUNAR) {
+                                // 农历 → 公历：date 存的是 "MM-dd"，需先合成完整公历日期
+                                // （否则下方 formatDate / DatePicker 对 "MM-dd" 解析会 DateTimeParseException 崩溃）
+                                date = try {
+                                    DateUtils.format(
+                                        LunarCalendar.lunarToSolar(
+                                            java.time.LocalDate.now().year,
+                                            lunarMonth,
+                                            lunarDay
+                                        )
+                                    )
+                                } catch (_: Exception) {
+                                    DateUtils.todayStr()
+                                }
+                            }
+                            calendarType = CALENDAR_SOLAR
+                        },
                         label = { Text("公历") }
                     )
                     FilterChip(
@@ -208,6 +245,13 @@ fun AddAnniversaryDialog(
                     listOf(REPEAT_YEARLY to "每年", REPEAT_MONTHLY to "每月", REPEAT_NONE to "不重复").forEach { (v, l) ->
                         FilterChip(selected = repeat == v, onClick = { repeat = v }, label = { Text(l) })
                     }
+                }
+                if (calendarType == CALENDAR_LUNAR && repeat == REPEAT_MONTHLY) {
+                    Text(
+                        "提示：农历「每月」将按每月同一天（农历日）处理。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 OutlinedTextField(
                     value = note,

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.reverigma.mementideplus.data.model.Anniversary
 import com.reverigma.mementideplus.ui.components.GlassCard
 import com.reverigma.mementideplus.ui.components.HabitIcon
+import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.ui.components.PosterDialog
 import com.reverigma.mementideplus.util.AchievementCardGenerator
 import com.reverigma.mementideplus.util.AchievementShare
@@ -84,6 +85,9 @@ fun AnniversaryScreen(
     var toDelete by remember { mutableStateOf<Anniversary?>(null) }
     var toEdit by remember { mutableStateOf<Anniversary?>(null) }
     var posterItem by remember { mutableStateOf<AnniversaryItem?>(null) }
+
+    // 回前台/跨天时按最新日期重算倒计时
+    OnResumeRefresh(onResume = viewModel::refresh)
 
     // 列表：标题在内容流内（不占额外区域、不遮挡），底部给悬浮 Dock 留出可视空间
     LazyColumn(
@@ -156,7 +160,15 @@ fun AnniversaryScreen(
             sizeDp = 280,
             tint = Color(p.anniversary.colorInt)
         )
-        val bmp = remember(p.anniversary.id, p.countdownDays) {
+        // key 需含海报展示字段：改名称/图标/颜色/背景图后海报要随之更新
+        val bmp = remember(
+            p.anniversary.id,
+            p.countdownDays,
+            p.anniversary.name,
+            p.anniversary.iconName,
+            p.anniversary.colorInt,
+            p.anniversary.imagePath
+        ) {
             val bg = p.anniversary.imagePath.ifBlank { null }?.let { ImageStore.decodeScaled(it) }
             AchievementCardGenerator.generateAnniversary(
                 p.anniversary,

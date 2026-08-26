@@ -128,33 +128,6 @@ object LunarCalendar {
         return BASE_SOLAR.plusDays(offset.toLong())
     }
 
-    /**
-     * 把"农历月日"（MM-dd 字符串，可能带负号表示闰月？这里统一不带）映射到 after 之后最近的公历日期。
-     * lunarMonthDay 形如 "MM-dd"。
-     */
-    fun nextSolarOccurrence(lunarMonthDay: String, after: LocalDate): LocalDate {
-        val parts = lunarMonthDay.split("-")
-        val month = parts.getOrNull(0)?.toIntOrNull() ?: 1
-        val day = parts.getOrNull(1)?.toIntOrNull() ?: 1
-        val base = lunarToSolar(after.year, month, day)
-        // 若今年的农历月日已过，用明年
-        var result = if (base.isBefore(after)) base.plusYears(1) else base
-        // 若明年该农历日期无效（如闰月不存在），顺延再试
-        var guard = 0
-        while (guard < 3) {
-            result = try {
-                lunarToSolar(result.year, month, day).let {
-                    if (it.isBefore(after)) it.plusYears(1) else it
-                }
-            } catch (e: Exception) {
-                result.plusYears(1)
-            }
-            guard++
-            if (result.year <= after.year + 2) break
-        }
-        return result
-    }
-
     /** 农历月日中文标签，如 "八月十五" */
     fun lunarLabel(month: Int, day: Int): String {
         val m = arrayOf("正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "冬", "腊")

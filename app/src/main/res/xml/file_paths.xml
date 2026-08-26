@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="share" path="share/" />
+    <!-- 更新包下载到 filesDir/share（filesDir 不会被系统清理，比 cacheDir 可靠） -->
+    <files-path name="share_files" path="share/" />
 </paths>

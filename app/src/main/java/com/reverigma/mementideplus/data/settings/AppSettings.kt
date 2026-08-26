@@ -14,17 +14,22 @@ import javax.inject.Singleton
  * 应用设置（纯本地，SharedPreferences）。
  * - 应用锁：默认关闭（appLockEnabled=false），未设 PIN（hasPin=false）。
  * - 外观主题：themeMode=0 跟随系统 / 1 浅色 / 2 深色，默认跟随系统。
+ *
+ * PIN 的盐与哈希存放在独立的 [PIN_PREFS_NAME] 文件里，
+ * 并通过 fullBackupContent/dataExtractionRules 从系统备份中排除——
+ * 避免 4 位 PIN 的哈希随备份流出被离线爆破。
  */
 @Singleton
 class AppSettings @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val pinPrefs = context.getSharedPreferences(PIN_PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _appLockEnabled = MutableStateFlow(prefs.getBoolean(KEY_LOCK, false))
     val appLockEnabled: StateFlow<Boolean> = _appLockEnabled.asStateFlow()
 
-    private val _hasPin = MutableStateFlow(prefs.getString(KEY_PIN_HASH, "").isNullOrEmpty().not())
+    private val _hasPin = MutableStateFlow(false)
     val hasPinState: StateFlow<Boolean> = _hasPin.asStateFlow()
     val hasPin: Boolean get() = _hasPin.value
 
@@ -61,6 +66,28 @@ class AppSettings @Inject constructor(
     /** 更新源："gitee" 或 "github"，默认 gitee（中国境内访问更快） */
     private val _updateSource = MutableStateFlow(prefs.getString(KEY_UPDATE_SOURCE, "gitee") ?: "gitee")
     val updateSource: StateFlow<String> = _updateSource.asStateFlow()
+
+    init {
+        // 迁移旧版 PIN 存储（v0.5.39 及更早存在主设置文件）到独立 pin prefs，
+        // 以便系统备份可以单独排除 PIN 哈希，不影响其余设置。
+        // 注意：androidx.core.content.edit {} 内部已自动提交（返回 Unit），无需再 .apply()
+        if (pinPrefs.getString(KEY_PIN_HASH, "").isNullOrEmpty()) {
+            val oldHash = prefs.getString(KEY_PIN_HASH, "")
+            if (!oldHash.isNullOrEmpty()) {
+                pinPrefs.edit {
+                    putString(KEY_PIN_HASH, oldHash)
+                    putString(KEY_SALT, prefs.getString(KEY_SALT, ""))
+                }
+            }
+        }
+        if (!pinPrefs.getString(KEY_PIN_HASH, "").isNullOrEmpty()) {
+            prefs.edit {
+                remove(KEY_PIN_HASH)
+                remove(KEY_SALT)
+            }
+        }
+        _hasPin.value = !pinPrefs.getString(KEY_PIN_HASH, "").isNullOrEmpty()
+    }
 
     fun setAdvancedMode(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_ADVANCED, enabled) }
@@ -111,7 +138,7 @@ class AppSettings @Inject constructor(
     fun setPin(pin: String) {
         val salt = PinCrypto.generateSalt()
         val hash = PinCrypto.hashPin(pin, salt)
-        prefs.edit {
+        pinPrefs.edit {
             putString(KEY_SALT, salt)
             putString(KEY_PIN_HASH, hash)
         }
@@ -119,19 +146,19 @@ class AppSettings @Inject constructor(
     }
 
     fun verifyPin(pin: String): Boolean {
-        val salt = prefs.getString(KEY_SALT, "") ?: ""
-        val hash = prefs.getString(KEY_PIN_HASH, "") ?: ""
+        val salt = pinPrefs.getString(KEY_SALT, "") ?: ""
+        val hash = pinPrefs.getString(KEY_PIN_HASH, "") ?: ""
         if (hash.isEmpty()) return false
         return PinCrypto.hashPin(pin, salt) == hash
     }
 
     /** 移除 PIN 并顺手关闭应用锁。 */
     fun clearPin() {
-        prefs.edit {
+        pinPrefs.edit {
             remove(KEY_PIN_HASH)
             remove(KEY_SALT)
-            putBoolean(KEY_LOCK, false)
         }
+        prefs.edit { putBoolean(KEY_LOCK, false) }
         _hasPin.value = false
         _appLockEnabled.value = false
     }
@@ -143,6 +170,7 @@ class AppSettings @Inject constructor(
 
     companion object {
         private const val PREFS_NAME = "mementide_settings"
+        private const val PIN_PREFS_NAME = "mementide_pin"
         private const val KEY_LOCK = "app_lock_enabled"
         private const val KEY_PIN_HASH = "pin_hash"
         private const val KEY_SALT = "pin_salt"

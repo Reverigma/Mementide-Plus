@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8-11：系统备份时排除 PIN 哈希文件，防止离线爆破 -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="mementide_pin.xml" />
+</full-backup-content>

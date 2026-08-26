@@ -42,17 +42,38 @@ object UpdateChecker {
     /**
      * 查询远端最新版本号与 APK 下载地址，失败返回 null。
      * Gitee 源：API(浏览器UA) → 网页重定向 → 仓库根 latest.json(raw 静态直链)，逐级兜底。
+     * GitHub 源：API → 仓库根 latest.json(raw 静态直链) 兜底（匿名 API 限流 60 次/小时）。
      * 在 IO 线程执行网络请求。
      */
     suspend fun fetchLatestRelease(source: String): LatestRelease? = withContext(Dispatchers.IO) {
         val fromApi = queryLatestFromApi(source)
-        if (fromApi != null) {
-            fromApi
-        } else if (source == SOURCE_GITEE) {
-            queryLatestFromGiteeRedirect()
-                ?: queryLatestFromGiteeRaw()
-        } else {
+        when {
+            fromApi != null -> fromApi
+            source == SOURCE_GITEE -> queryLatestFromGiteeRedirect() ?: queryLatestFromGiteeRaw()
+            else -> queryLatestFromGitHubRaw()
+        }
+    }
+
+    /** GitHub 兜底：仓库根目录 latest.json（raw 静态直链，匿名 API 限流时仍可用） */
+    private fun queryLatestFromGitHubRaw(): LatestRelease? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL("https://raw.githubusercontent.com/$OWNER/$REPO/main/latest.json").openConnection() as HttpURLConnection
+            conn!!.requestMethod = "GET"
+            conn!!.connectTimeout = 8000
+            conn!!.readTimeout = 8000
+            conn!!.setRequestProperty("User-Agent", USER_AGENT)
+            if (conn!!.responseCode != 200) {
+                null
+            } else {
+                val body = conn!!.inputStream.bufferedReader().use { it.readText() }
+                val tag = JSONObject(body).optString("tag_name").takeIf { it.isNotBlank() } ?: return null
+                LatestRelease(tag, "${downloadBase(SOURCE_GITHUB)}/$tag/MementidePlus-$tag.apk", SOURCE_GITHUB)
+            }
+        } catch (_: Exception) {
             null
+        } finally {
+            conn?.disconnect()
         }
     }
 

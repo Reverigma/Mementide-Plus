@@ -80,11 +80,18 @@ class MainActivity : ComponentActivity() {
                 var showAddHabit by remember { mutableStateOf(false) }
                 var showAddAnni by remember { mutableStateOf(false) }
 
-                // 左右滑动翻页（底部导航联动）
+                // 左右滑动翻页（底部导航联动）；切页时刷新对应页（数据可能被其他页修改，如备份导入）
                 val pagerState = rememberPagerState(initialPage = 0) { 4 }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(pagerState) {
-                    snapshotFlow { pagerState.currentPage }.collect { selected = it }
+                    snapshotFlow { pagerState.currentPage }.collect { page ->
+                        selected = page
+                        when (page) {
+                            0 -> homeVm.refresh()
+                            1 -> anniVm.refresh()
+                            2 -> statsVm.refresh()
+                        }
+                    }
                 }
 
                 val lockEnabled by settingsVm.appLockEnabled.collectAsState()

@@ -9,17 +9,17 @@ import com.reverigma.mementideplus.data.repo.HabitRepository
 import com.reverigma.mementideplus.util.DateUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
-data class DayCell(val date: String, val count: Int, val weekday: Int)
+data class DayCell(val date: String, val count: Int)
 data class HabitStat(val habit: Habit, val currentStreak: Int, val totalDone: Int, val thisWeekDone: Int)
-data class MonthCell(val date: String?, val count: Int, val isToday: Boolean, val isWeekend: Boolean = false)
+data class MonthCell(val date: String?, val count: Int, val isToday: Boolean)
 data class StatsUiState(
     val weeks: List<List<DayCell>> = emptyList(),
-    val perHabit: List<HabitStat> = emptyList(),
     val totalCompletions: Int = 0,
     val bestStreak: Int = 0,
     val activeHabits: Int = 0,
@@ -37,8 +37,21 @@ class StatsViewModel @Inject constructor(
     private val appSettings: com.reverigma.mementideplus.data.settings.AppSettings
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(StatsUiState())
-    val uiState: StateFlow<StatsUiState> = _uiState
+    /** 强制重算信号：跨天/回前台/切页时触发，按最新日期重算统计 */
+    private val refreshTick = MutableStateFlow(0L)
+
+    /** 月历偏移：0=当月，-1=上月，1=下月 */
+    private val _monthOffset = MutableStateFlow(0)
+    val monthOffset: StateFlow<Int> = _monthOffset
+
+    val uiState: StateFlow<StatsUiState> = combine(
+        habitRepo.habits(),
+        recordDao.observeAll(),
+        _monthOffset,
+        refreshTick
+    ) { habits, records, offset, _ ->
+        buildState(habits, records, offset)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatsUiState())
 
     /** 统计页视图配置：月度日历显示开关 */
     val statsMonthCalendar: StateFlow<Boolean> = appSettings.statsMonthCalendar
@@ -49,22 +62,9 @@ class StatsViewModel @Inject constructor(
     /** 统计页视图配置：显示顺序 "month,heatmap" 或 "heatmap,month" */
     val statsViewOrder: StateFlow<String> = appSettings.statsViewOrder
 
-    /** 月历偏移：0=当月，-1=上月，1=下月 */
-    private val _monthOffset = MutableStateFlow(0)
-    val monthOffset: StateFlow<Int> = _monthOffset
-
-    init { load() }
-
-    private fun load() {
-        viewModelScope.launch {
-            combine(
-                habitRepo.habits(),
-                recordDao.observeAll(),
-                _monthOffset
-            ) { habits, records, offset ->
-                buildState(habits, records, offset)
-            }.collect { _uiState.value = it }
-        }
+    /** 回前台 / 切页 / 跨天时调用，强制按当前日期重算 */
+    fun refresh() {
+        refreshTick.value++
     }
 
     fun prevMonth() { _monthOffset.value -= 1 }
@@ -99,7 +99,7 @@ class StatsViewModel @Inject constructor(
         val cells = (0 until totalDays).map { i ->
             val d = gridStart.plusDays(i.toLong())
             val ds = DateUtils.format(d)
-            DayCell(ds, countMap[ds] ?: 0, d.dayOfWeek.value)
+            DayCell(ds, countMap[ds] ?: 0)
         }
         val weeks = cells.chunked(7)
         val maxCount = (countMap.values.maxOrNull() ?: 0).coerceAtLeast(1)
@@ -126,6 +126,6 @@ class StatsViewModel @Inject constructor(
         while (monthCells.size % 7 != 0) monthCells.add(MonthCell(null, 0, false))
         val monthLabel = monthDate.format(java.time.format.DateTimeFormatter.ofPattern("yyyy年M月"))
 
-        return StatsUiState(weeks, perHabit, total, best, habits.size, maxCount, monthCells, monthLabel, dayDetails)
+        return StatsUiState(weeks, total, best, habits.size, maxCount, monthCells, monthLabel, dayDetails)
     }
 }
