@@ -60,6 +60,9 @@ class SettingsViewModel @Inject constructor(
     /** 玻璃风格："ios"（iOS液态玻璃）或 "frosted"（磨砂玻璃）。 */
     val glassStyle: StateFlow<String> = appSettings.glassStyle
 
+    /** 自定义软件背景图路径（空=默认渐变背景）。 */
+    val appBackgroundImage: StateFlow<String> = appSettings.appBackgroundImage
+
     /** 本次运行中的「是否处于加锁态」——由后台返回逻辑控制。 */
     private val _isLocked = MutableStateFlow(false)
 
@@ -88,6 +91,7 @@ class SettingsViewModel @Inject constructor(
     fun setPosterTap(enabled: Boolean) = appSettings.setPosterTap(enabled)
     fun setUpdateSource(source: String) = appSettings.setUpdateSource(source)
     fun setGlassStyle(style: String) = appSettings.setGlassStyle(style)
+    fun setAppBackgroundImage(path: String) = appSettings.setAppBackgroundImage(path)
 
     /** 检查更新状态：手动触发，不自动检查、不强制更新。 */
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)

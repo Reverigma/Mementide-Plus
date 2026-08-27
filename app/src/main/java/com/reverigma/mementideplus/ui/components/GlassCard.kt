@@ -18,12 +18,13 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.ui.theme.GlassStyle
 import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
+import com.reverigma.mementideplus.ui.theme.glassAlpha
 
 /**
- * 玻璃卡片（iOS 液态玻璃 / 磨砂玻璃，按设置切换）：
- * - 半透明玻璃底（透出背景渐变），顶部一道高光（玻璃上沿反光）
+ * 玻璃卡片——**与底栏 JournalDock 同一套玻璃设计**：
+ * - 半透明竖直渐变玻璃底（透出背景），顶部一道高光（玻璃上沿反光）
  * - 大圆角 + 柔和阴影
- * - iOS：半透稍实（内容通透）；磨砂：更透更"雾"
+ * - iOS / 磨砂按设置切换（透明度、高光强度与 Dock 一致）
  */
 @Composable
 fun GlassCard(
@@ -34,18 +35,16 @@ fun GlassCard(
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val surface = MaterialTheme.colorScheme.surface
     val style = LocalGlassStyle.current
-    val base = when (style) {
-        GlassStyle.IOS -> if (dark) 0.55f else 0.62f
-        GlassStyle.FROSTED -> if (dark) 0.36f else 0.42f
-    }
+    // 与 JournalDock 完全一致的玻璃渐变（iOS/磨砂 × 浅/深）
+    val alpha = glassAlpha(style, dark)
     val glass = Brush.verticalGradient(listOf(
-        surface.copy(alpha = base),
-        surface.copy(alpha = base * 0.58f)
+        surface.copy(alpha = alpha),
+        surface.copy(alpha = alpha * 0.92f)
     ))
-    val specular = Brush.verticalGradient(listOf(
-        Color.White.copy(alpha = if (dark) 0.14f else 0.45f),
-        Color.Transparent
-    ))
+    // 顶部玻璃高光（与 Dock 相同）
+    val specular = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = if (dark) 0.20f else 0.60f), Color.Transparent)
+    )
     val shadowColor = if (dark) Color(0x66000000) else Color(0x3A3C3127)
 
     Box(
@@ -58,7 +57,7 @@ fun GlassCard(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(16.dp)
+                .height(10.dp)
                 .background(specular)
         )
         content()

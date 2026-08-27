@@ -28,6 +28,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.data.model.Habit
+import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.ColorPickerRow
 import com.reverigma.mementideplus.ui.components.IconPicker
 import com.reverigma.mementideplus.util.ImageStore
@@ -79,6 +82,7 @@ fun AddHabitDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
         title = { Text(if (initial == null) "新建习惯" else "编辑习惯") },
         text = {
             Column(
@@ -120,12 +124,14 @@ fun AddHabitDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
+            ActionButton(
                 onClick = {
-                    onConfirm(name.trim(), iconName, color, target, imagePath)
-                }
-            ) { Text(if (initial == null) "创建" else "保存") }
+onConfirm(name.trim(), iconName, color, target, imagePath)
+                },
+                text = if (initial == null) "创建" else "保存",
+                icon = null,
+                enabled = name.isNotBlank()
+            )
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )

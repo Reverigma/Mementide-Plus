@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,8 +32,9 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.reverigma.mementideplus.ui.anniversary.AddAnniversaryDialog
 import com.reverigma.mementideplus.ui.anniversary.AnniversaryScreen
 import com.reverigma.mementideplus.ui.anniversary.AnniversaryViewModel
+import com.reverigma.mementideplus.ui.components.AppBackground
+import com.reverigma.mementideplus.ui.components.GlassFab
 import com.reverigma.mementideplus.ui.components.JournalDock
-import com.reverigma.mementideplus.ui.components.paperBackgroundModifier
 import com.reverigma.mementideplus.ui.home.AddHabitDialog
 import com.reverigma.mementideplus.ui.home.HomeScreen
 import com.reverigma.mementideplus.ui.home.HomeViewModel
@@ -64,6 +63,7 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             val glassStyle by settingsVm.glassStyle.collectAsState()
+            val appBackground by settingsVm.appBackgroundImage.collectAsState()
             CompositionLocalProvider(
                 LocalGlassStyle provides if (glassStyle == "frosted") GlassStyle.FROSTED else GlassStyle.IOS
             ) {
@@ -87,12 +87,8 @@ class MainActivity : ComponentActivity() {
                     return@MementideTheme
                 }
 
-                // 全局唯一背景层：纸感渐变 + 柔光，页面内容浮在其上
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .then(paperBackgroundModifier())
-                ) {
+                // 全局唯一背景层：自定义背景图（或默认渐变），页面内容浮在其上
+                AppBackground(imagePath = appBackground) {
                     val navController = rememberNavController()
                     val backStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = backStackEntry?.destination?.route
@@ -125,22 +121,13 @@ class MainActivity : ComponentActivity() {
                     // 覆盖层：悬浮纸感 Dock + FAB（不占内容流空间）
                     Box(Modifier.fillMaxSize()) {
                         if (selected != 2 && selected != 3) {
-                            FloatingActionButton(
+                            GlassFab(
                                 onClick = { if (selected == 0) showAddHabit = true else showAddAnni = true },
-                                shape = RoundedCornerShape(18.dp),
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                elevation = FloatingActionButtonDefaults.elevation(
-                                    defaultElevation = 0.dp,
-                                    pressedElevation = 2.dp
-                                ),
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .navigationBarsPadding()
                                     .padding(end = 20.dp, bottom = 104.dp)
-                            ) {
-                                Icon(Icons.Filled.Add, "添加")
-                            }
+                            )
                         }
                         JournalDock(
                             selected = selected,

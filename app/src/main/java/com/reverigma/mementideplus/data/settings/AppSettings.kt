@@ -71,6 +71,10 @@ class AppSettings @Inject constructor(
     private val _glassStyle = MutableStateFlow(prefs.getString(KEY_GLASS_STYLE, "ios") ?: "ios")
     val glassStyle: StateFlow<String> = _glassStyle.asStateFlow()
 
+    /** 自定义软件背景图（应用私有目录的绝对路径，空=用默认渐变背景） */
+    private val _appBackgroundImage = MutableStateFlow(prefs.getString(KEY_APP_BACKGROUND, "") ?: "")
+    val appBackgroundImage: StateFlow<String> = _appBackgroundImage.asStateFlow()
+
     init {
         // 迁移旧版 PIN 存储（v0.5.39 及更早存在主设置文件）到独立 pin prefs，
         // 以便系统备份可以单独排除 PIN 哈希，不影响其余设置。
@@ -126,6 +130,11 @@ class AppSettings @Inject constructor(
     fun setGlassStyle(style: String) {
         prefs.edit { putString(KEY_GLASS_STYLE, style) }
         _glassStyle.value = style
+    }
+
+    fun setAppBackgroundImage(path: String) {
+        prefs.edit { putString(KEY_APP_BACKGROUND, path) }
+        _appBackgroundImage.value = path
     }
 
     fun setReminderEnabled(enabled: Boolean) {
@@ -193,5 +202,6 @@ class AppSettings @Inject constructor(
         private const val KEY_POSTER_TAP = "poster_tap"
         private const val KEY_UPDATE_SOURCE = "update_source"
         private const val KEY_GLASS_STYLE = "glass_style"
+        private const val KEY_APP_BACKGROUND = "app_background"
     }
 }

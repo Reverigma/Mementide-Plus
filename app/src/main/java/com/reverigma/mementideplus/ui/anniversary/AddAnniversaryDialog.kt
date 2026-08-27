@@ -3,6 +3,7 @@ package com.reverigma.mementideplus.ui.anniversary
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -52,6 +55,7 @@ import com.reverigma.mementideplus.data.model.CALENDAR_SOLAR
 import com.reverigma.mementideplus.data.model.REPEAT_MONTHLY
 import com.reverigma.mementideplus.data.model.REPEAT_NONE
 import com.reverigma.mementideplus.data.model.REPEAT_YEARLY
+import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.ColorPickerRow
 import com.reverigma.mementideplus.ui.components.IconPicker
 import com.reverigma.mementideplus.ui.home.ImagePickRow
@@ -136,6 +140,7 @@ fun AddAnniversaryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
         title = { Text(if (initial == null) "新建纪念日" else "编辑纪念日") },
         text = {
             Column(
@@ -270,8 +275,7 @@ fun AddAnniversaryDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
+            ActionButton(
                 onClick = {
                     val finalDate = if (calendarType == CALENDAR_LUNAR) {
                         "%02d-%02d".format(lunarMonth, lunarDay)
@@ -279,8 +283,11 @@ fun AddAnniversaryDialog(
                         date
                     }
                     onConfirm(name.trim(), iconName, color, finalDate, repeat, note.trim(), calendarType, imagePath)
-                }
-            ) { Text(if (initial == null) "创建" else "保存") }
+                },
+                text = if (initial == null) "创建" else "保存",
+                icon = null,
+                enabled = name.isNotBlank()
+            )
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )

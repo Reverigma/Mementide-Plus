@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,11 +53,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -71,6 +74,7 @@ import com.reverigma.mementideplus.BuildConfig
 import com.reverigma.mementideplus.reminder.ReminderScheduler
 import com.reverigma.mementideplus.ui.components.GlassCard
 import com.reverigma.mementideplus.util.DateUtils
+import com.reverigma.mementideplus.util.ImageStore
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -93,6 +97,7 @@ fun SettingsScreen(
     val posterTap by viewModel.posterTap.collectAsState()
     val updateSource by viewModel.updateSource.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val appBgImage by viewModel.appBackgroundImage.collectAsState()
     var showSetPin by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -150,6 +155,20 @@ fun SettingsScreen(
         }
     }
 
+    // 自定义软件背景图
+    val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val newPath = ImageStore.saveFromUri(context, uri, "app_background")
+            if (newPath != null) {
+                if (appBgImage.isNotBlank() && appBgImage != newPath) ImageStore.deleteFile(appBgImage)
+                viewModel.setAppBackgroundImage(newPath)
+                status = "已设置背景图"
+            } else {
+                status = "设置背景图失败"
+            }
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxSize()
     ) {
@@ -185,6 +204,7 @@ fun SettingsScreen(
                             Triple("深色", 2, Icons.Outlined.DarkMode)
                         ).forEach { (label, mode, icon) ->
                             FilterChip(
+                                shape = RoundedCornerShape(50),
                                 selected = themeMode == mode,
                                 onClick = { viewModel.setThemeMode(mode) },
                                 label = { Text(label) },
@@ -192,9 +212,10 @@ fun SettingsScreen(
                                     Icon(icon, null, modifier = Modifier.size(18.dp))
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    containerColor = Color.Transparent,
+                                    selectedContainerColor = Color.Transparent,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                                 )
                             )
                         }
@@ -219,14 +240,61 @@ fun SettingsScreen(
                             "frosted" to "磨砂玻璃"
                         ).forEach { (value, label) ->
                             FilterChip(
+                                shape = RoundedCornerShape(50),
                                 selected = glassStyle == value,
                                 onClick = { viewModel.setGlassStyle(value) },
                                 label = { Text(label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    containerColor = Color.Transparent,
+                                    selectedContainerColor = Color.Transparent,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
                                 )
                             )
+                        }
+                    }
+                }
+            }
+
+            // 自定义软件背景图
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("背景图", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "选择一张图片作为软件背景，玻璃卡片会浮在其上；不设置则用默认渐变。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (appBgImage.isNotBlank()) {
+                            val preview = remember(appBgImage) {
+                                ImageStore.decodeScaled(appBgImage)
+                            }?.asImageBitmap()
+                            if (preview != null) {
+                                Image(
+                                    bitmap = preview,
+                                    contentDescription = "背景图预览",
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(10.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            TextButton(onClick = { bgPicker.launch("image/*") }) { Text("更换") }
+                            TextButton(
+                                onClick = {
+                                    ImageStore.deleteFile(appBgImage)
+                                    viewModel.setAppBackgroundImage("")
+                                    status = "已移除背景图"
+                                }
+                            ) { Text("移除", color = MaterialTheme.colorScheme.error) }
+                        } else {
+                            TextButton(onClick = { bgPicker.launch("image/*") }) { Text("选择图片") }
                         }
                     }
                 }
@@ -486,22 +554,26 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
+                                shape = RoundedCornerShape(50),
                             selected = updateSource == "gitee",
                             onClick = { viewModel.setUpdateSource("gitee") },
                             label = { Text("Gitee") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = Color.Transparent,
+                                selectedContainerColor = Color.Transparent,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary
                             )
                         )
                         Spacer(Modifier.width(8.dp))
                         FilterChip(
+                                shape = RoundedCornerShape(50),
                             selected = updateSource == "github",
                             onClick = { viewModel.setUpdateSource("github") },
                             label = { Text("GitHub") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = Color.Transparent,
+                                selectedContainerColor = Color.Transparent,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary
                             )
                         )
                     }

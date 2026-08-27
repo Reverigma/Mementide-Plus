@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverigma.mementideplus.ui.theme.GlassStyle
 import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
+import com.reverigma.mementideplus.ui.theme.glassAlpha
 
 /**
  * 真正意义上的"悬浮玻璃胶囊"底部导航：
@@ -68,18 +69,11 @@ fun JournalDock(
     val surface = MaterialTheme.colorScheme.surface
     val outline = MaterialTheme.colorScheme.outline
     val style = LocalGlassStyle.current
-    val capsule = when (style) {
-        GlassStyle.IOS -> if (isDark) {
-            Brush.verticalGradient(listOf(surface.copy(alpha = 0.50f), surface.copy(alpha = 0.34f)))
-        } else {
-            Brush.verticalGradient(listOf(surface.copy(alpha = 0.58f), surface.copy(alpha = 0.42f)))
-        }
-        GlassStyle.FROSTED -> if (isDark) {
-            Brush.verticalGradient(listOf(surface.copy(alpha = 0.34f), surface.copy(alpha = 0.22f)))
-        } else {
-            Brush.verticalGradient(listOf(surface.copy(alpha = 0.44f), surface.copy(alpha = 0.28f)))
-        }
-    }
+    val alpha = glassAlpha(style, isDark)
+    val capsule = Brush.verticalGradient(listOf(
+        surface.copy(alpha = alpha),
+        surface.copy(alpha = alpha * 0.92f)
+    ))
     // 顶部高光（玻璃上沿反光）
     val specular = Brush.verticalGradient(
         listOf(Color.White.copy(alpha = if (isDark) 0.20f else 0.60f), Color.Transparent)
