@@ -36,11 +36,16 @@ fun GlassCard(
     val style = LocalUiStyle.current
 
     // ---- 安卓原生：Material 3 Card ----
+    // 注意：CardDefaults.cardColors() 的默认底色会落到 SurfaceVariant（比页面背景暗一大截），
+    // 导致"卡片多的页面明显比卡片少的页面暗"。这里显式取与背景同调的 surfaceContainerLow，
+    // 只靠阴影做层次，各页亮度才一致。
     if (style.isNative) {
         Card(
             modifier = modifier,
             shape = shape,
-            colors = CardDefaults.cardColors(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Box { content() }
