@@ -224,21 +224,21 @@ fun SettingsScreen(
                 }
             }
 
-            // 玻璃风格（iOS 液态玻璃 / 磨砂玻璃）
+            // 界面风格（磨砂玻璃 / 安卓原生 Material 3）
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Text("玻璃风格", style = MaterialTheme.typography.titleMedium)
+                    Text("界面风格", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "切换 iOS 液态玻璃 / 磨砂玻璃质感，实时生效。",
+                        "切换磨砂玻璃质感 / 安卓原生（Material 3）外观，实时生效。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf(
-                            "ios" to "iOS玻璃",
-                            "frosted" to "磨砂玻璃"
+                            "frosted" to "磨砂玻璃",
+                            "native" to "安卓原生"
                         ).forEach { (value, label) ->
                             FilterChip(
                                 shape = RoundedCornerShape(50),

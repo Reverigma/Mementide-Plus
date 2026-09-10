@@ -43,8 +43,8 @@ import com.reverigma.mementideplus.ui.settings.SettingsScreen
 import com.reverigma.mementideplus.ui.settings.SettingsViewModel
 import com.reverigma.mementideplus.ui.stats.StatsScreen
 import com.reverigma.mementideplus.ui.stats.StatsViewModel
-import com.reverigma.mementideplus.ui.theme.GlassStyle
-import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
+import com.reverigma.mementideplus.ui.theme.UiStyle
+import com.reverigma.mementideplus.ui.theme.LocalUiStyle
 import com.reverigma.mementideplus.ui.theme.MementideTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
             val glassStyle by settingsVm.glassStyle.collectAsState()
             val appBackground by settingsVm.appBackgroundImage.collectAsState()
             CompositionLocalProvider(
-                LocalGlassStyle provides if (glassStyle == "frosted") GlassStyle.FROSTED else GlassStyle.IOS
+                LocalUiStyle provides if (glassStyle == "native") UiStyle.NATIVE else UiStyle.FROSTED
             ) {
             MementideTheme(darkTheme = isDark) {
                 val homeVm: HomeViewModel = hiltViewModel()

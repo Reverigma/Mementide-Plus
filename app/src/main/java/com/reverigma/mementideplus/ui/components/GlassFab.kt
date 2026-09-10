@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -19,8 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import com.reverigma.mementideplus.ui.theme.GlassStyle
-import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
+import com.reverigma.mementideplus.ui.theme.LocalUiStyle
+import com.reverigma.mementideplus.ui.theme.isNative
 import com.reverigma.mementideplus.ui.theme.glassAlpha
 
 /**
@@ -34,7 +35,14 @@ fun GlassFab(
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val surface = MaterialTheme.colorScheme.surface
-    val style = LocalGlassStyle.current
+    val style = LocalUiStyle.current
+    // ---- 安卓原生：Material 3 FloatingActionButton ----
+    if (style.isNative) {
+        FloatingActionButton(onClick = onClick, modifier = modifier) {
+            Icon(Icons.Filled.Add, "添加")
+        }
+        return
+    }
     val alpha = glassAlpha(style, dark)
     val glass = Brush.verticalGradient(listOf(
         surface.copy(alpha = alpha),

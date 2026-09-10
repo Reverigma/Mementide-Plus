@@ -30,6 +30,8 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,8 +45,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverigma.mementideplus.ui.theme.GlassStyle
-import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
+import com.reverigma.mementideplus.ui.theme.LocalUiStyle
+import com.reverigma.mementideplus.ui.theme.isNative
 import com.reverigma.mementideplus.ui.theme.glassAlpha
 
 /**
@@ -65,10 +67,25 @@ fun JournalDock(
         Triple(Icons.Filled.BarChart, Icons.Outlined.BarChart, "统计"),
         Triple(Icons.Filled.Settings, Icons.Outlined.Settings, "设置")
     )
+
+    // ---- 安卓原生：Material 3 NavigationBar ----
+    if (LocalUiStyle.current.isNative) {
+        NavigationBar(modifier = modifier.navigationBarsPadding()) {
+            tabs.forEachIndexed { index, tab ->
+                NavigationBarItem(
+                    selected = index == selected,
+                    onClick = { onSelect(index) },
+                    icon = { Icon(if (index == selected) tab.first else tab.second, tab.third) },
+                    label = { Text(tab.third) }
+                )
+            }
+        }
+        return
+    }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val surface = MaterialTheme.colorScheme.surface
     val outline = MaterialTheme.colorScheme.outline
-    val style = LocalGlassStyle.current
+    val style = LocalUiStyle.current
     val alpha = glassAlpha(style, isDark) * DOCK_ALPHA_FACTOR
     val capsule = Brush.verticalGradient(listOf(
         surface.copy(alpha = alpha),

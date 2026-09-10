@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,8 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.reverigma.mementideplus.ui.theme.GlassStyle
-import com.reverigma.mementideplus.ui.theme.LocalGlassStyle
+import com.reverigma.mementideplus.ui.theme.LocalUiStyle
+import com.reverigma.mementideplus.ui.theme.isNative
 import com.reverigma.mementideplus.ui.theme.glassAlpha
 
 /**
@@ -43,7 +44,18 @@ fun ActionButton(
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val surface = MaterialTheme.colorScheme.surface
-    val style = LocalGlassStyle.current
+    val style = LocalUiStyle.current
+    // ---- 安卓原生：Material 3 填充按钮 ----
+    if (style.isNative) {
+        Button(onClick = onClick, enabled = enabled, modifier = modifier) {
+            if (icon != null) {
+                Icon(icon, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelLarge)
+        }
+        return
+    }
     val alpha = glassAlpha(style, dark)
     val glass = Brush.verticalGradient(listOf(
         surface.copy(alpha = alpha),

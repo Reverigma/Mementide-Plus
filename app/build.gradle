@@ -13,8 +13,8 @@ android {
         applicationId 'com.reverigma.habittrack'
         minSdk 26
         targetSdk 34
-        versionCode 49
-        versionName '0.5.43'
+        versionCode 50
+        versionName '0.5.44'
     }
 
     signingConfigs {

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import com.reverigma.mementideplus.ui.theme.LocalUiStyle
+import com.reverigma.mementideplus.ui.theme.isNative
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +42,8 @@ private fun blend(c: Color, target: Color, t: Float): Color =
 @Composable
 fun paperBackgroundModifier(): Modifier {
     val bg = MaterialTheme.colorScheme.background
+    // ---- 安卓原生：纯 Material 3 背景色（无纸渐变、无柔光斑） ----
+    if (LocalUiStyle.current.isNative) return Modifier.background(bg)
     val isDark = bg.luminance() < 0.5f
     val glowA = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.10f else 0.12f)
     val glowB = MaterialTheme.colorScheme.secondary.copy(alpha = if (isDark) 0.08f else 0.10f)

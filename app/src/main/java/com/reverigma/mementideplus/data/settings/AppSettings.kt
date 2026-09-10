@@ -67,8 +67,13 @@ class AppSettings @Inject constructor(
     private val _updateSource = MutableStateFlow(prefs.getString(KEY_UPDATE_SOURCE, "gitee") ?: "gitee")
     val updateSource: StateFlow<String> = _updateSource.asStateFlow()
 
-    /** 玻璃风格："ios"（iOS液态玻璃）或 "frosted"（磨砂玻璃），默认 ios */
-    private val _glassStyle = MutableStateFlow(prefs.getString(KEY_GLASS_STYLE, "ios") ?: "ios")
+    /**
+     * 界面风格："frosted"（磨砂玻璃）或 "native"（安卓原生 Material 3），默认磨砂。
+     * 旧版本存过 "ios"（iOS 液态玻璃，已下线）→ 迁移为 "frosted"。
+     */
+    private val _glassStyle = MutableStateFlow(
+        (prefs.getString(KEY_GLASS_STYLE, "frosted") ?: "frosted").let { if (it == "ios") "frosted" else it }
+    )
     val glassStyle: StateFlow<String> = _glassStyle.asStateFlow()
 
     /** 自定义软件背景图（应用私有目录的绝对路径，空=用默认渐变背景） */
