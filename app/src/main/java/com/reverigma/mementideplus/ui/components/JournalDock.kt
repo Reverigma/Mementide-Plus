@@ -206,4 +206,4 @@ val DockClearance = 80.dp
  * 胶囊相对卡片的**透明度倍率**：胶囊浮在内容上方，需要更透才能透出下面滚过的内容。
  * 1.0 = 和卡片一样实（会导致后面内容被"洗白"看不出）；0.5 表示只有卡片一半的不透明度。
  */
-private const val DOCK_ALPHA_FACTOR = 0.5f
+private const val DOCK_ALPHA_FACTOR = 0.45f   // 0.45×0.80 = 0.36，与提亮前（0.5×0.72）一致 —— 胶囊通透度不变

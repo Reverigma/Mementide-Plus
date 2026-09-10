@@ -6,8 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -35,18 +34,20 @@ fun GlassCard(
 ) {
     val style = LocalUiStyle.current
 
-    // ---- 安卓原生：Material 3 Card ----
-    // 注意：CardDefaults.cardColors() 的默认底色会落到 SurfaceVariant（比页面背景暗一大截），
-    // 导致"卡片多的页面明显比卡片少的页面暗"。这里显式取与背景同调的 surfaceContainerLow，
-    // 只靠阴影做层次，各页亮度才一致。
+    // ---- 安卓原生：Material 3 表面 ----
+    // 底色用 surface（比页面背景亮：浅色 +11.6 / 深色 +7.2），卡片才"浮"得起来。
+    // 两个坑都避开了：
+    //  1) 不能用 CardDefaults.cardColors() 默认值 —— 会落到 SurfaceVariant，比背景暗一大截；
+    //  2) 不能用 Card 的 elevation —— 它会按高度叠一层 surfaceTint(=primary) 色调，
+    //     实测把 surface 从 rgb(255,251,240) 拉成 rgb(251,242,230)，白提亮了。
+    //     所以这里用 Surface 且 tonalElevation = 0，层次只由阴影承担。
     if (style.isNative) {
-        Card(
+        Surface(
             modifier = modifier,
             shape = shape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = 2.dp
         ) {
             Box { content() }
         }

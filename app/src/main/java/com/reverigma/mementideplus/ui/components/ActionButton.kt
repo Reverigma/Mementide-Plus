@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.ui.theme.LocalUiStyle
 import com.reverigma.mementideplus.ui.theme.isNative
+import com.reverigma.mementideplus.ui.theme.vividVariant
 import com.reverigma.mementideplus.ui.theme.glassAlpha
 
 /**
@@ -47,7 +49,16 @@ fun ActionButton(
     val style = LocalUiStyle.current
     // ---- 安卓原生：Material 3 填充按钮 ----
     if (style.isNative) {
-        Button(onClick = onClick, enabled = enabled, modifier = modifier) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier,
+            // 底色比 primary 提亮一档，按钮更亮更跳（文字仍用 onPrimary 保证可读）
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary.vividVariant(),
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
             if (icon != null) {
                 Icon(icon, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))

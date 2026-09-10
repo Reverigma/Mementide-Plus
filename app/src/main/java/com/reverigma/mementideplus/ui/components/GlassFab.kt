@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.ui.theme.LocalUiStyle
 import com.reverigma.mementideplus.ui.theme.isNative
+import com.reverigma.mementideplus.ui.theme.vividVariant
 import com.reverigma.mementideplus.ui.theme.glassAlpha
 
 /**
@@ -42,7 +43,7 @@ fun GlassFab(
             onClick = onClick,
             modifier = modifier,
             // 用品牌主色（M3 默认是浅桃色 primaryContainer，在米纸底上发灰、不搭）
-            containerColor = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.primary.vividVariant(),
             contentColor = MaterialTheme.colorScheme.onPrimary
         ) {
             Icon(Icons.Filled.Add, "添加")
