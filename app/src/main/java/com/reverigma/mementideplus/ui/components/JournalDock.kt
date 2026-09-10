@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -76,7 +77,16 @@ fun JournalDock(
                     selected = index == selected,
                     onClick = { onSelect(index) },
                     icon = { Icon(if (index == selected) tab.first else tab.second, tab.third) },
-                    label = { Text(tab.third) }
+                    label = { Text(tab.third) },
+                    // M3 默认选中指示器是 secondaryContainer（本主题=鼠尾草绿，跟品牌不搭）→
+                    // 改用与磨砂玻璃胶囊相同的 primaryContainer（浅朱砂）
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
             }
         }
