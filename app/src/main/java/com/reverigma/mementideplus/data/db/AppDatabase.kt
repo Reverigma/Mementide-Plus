@@ -7,19 +7,25 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.reverigma.mementideplus.data.dao.AnniversaryDao
 import com.reverigma.mementideplus.data.dao.HabitDao
 import com.reverigma.mementideplus.data.dao.HabitRecordDao
+import com.reverigma.mementideplus.data.dao.ContractDao
+import com.reverigma.mementideplus.data.dao.EvidenceDao
 import com.reverigma.mementideplus.data.model.Anniversary
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.model.HabitRecord
+import com.reverigma.mementideplus.data.model.Contract
+import com.reverigma.mementideplus.data.model.EvidenceRecord
 
 @Database(
-    entities = [Habit::class, HabitRecord::class, Anniversary::class],
-    version = 7,
-    exportSchema = false
+    entities = [Habit::class, HabitRecord::class, Anniversary::class, Contract::class, EvidenceRecord::class],
+    version = 8,
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
     abstract fun habitRecordDao(): HabitRecordDao
     abstract fun anniversaryDao(): AnniversaryDao
+    abstract fun contractDao(): ContractDao
+    abstract fun evidenceDao(): EvidenceDao
 
     companion object {
         /** v3 -> v4：habits 加 sortOrder、habit_records 加 timestamp、anniversaries 加 calendarType */
@@ -52,6 +58,34 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE habits ADD COLUMN imagePath TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE anniversaries ADD COLUMN imagePath TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * v7 -> v8：并入「强制自律」契约功能，新增 contracts / evidence_records 两张表。
+         * 建表语句直接取自 Room 导出的 schema（app/schemas/.../8.json），
+         * 保证与实体期望结构逐字段一致，迁移后不会触发 destructive 清库。
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contracts` (" +
+                        "`id` TEXT NOT NULL, `goalType` TEXT NOT NULL, `goalValue` TEXT NOT NULL, " +
+                        "`periodDays` INTEGER NOT NULL, `depositAmount` INTEGER NOT NULL, `charityIds` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `coolEndAt` INTEGER NOT NULL, " +
+                        "`activatedAt` INTEGER NOT NULL, `decidedCharityId` TEXT NOT NULL, `refLat` REAL NOT NULL, " +
+                        "`refLng` REAL NOT NULL, `refNote` TEXT NOT NULL, `voidCount` INTEGER NOT NULL, " +
+                        "`missedWeeks` INTEGER NOT NULL, `verdictAt` INTEGER NOT NULL, `preWarned` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `evidence_records` (" +
+                        "`id` TEXT NOT NULL, `contractId` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                        "`submittedAt` INTEGER NOT NULL, `code` TEXT NOT NULL, `videoPath` TEXT NOT NULL, " +
+                        "`videoHash` TEXT NOT NULL, `gpsLat` REAL NOT NULL, `gpsLng` REAL NOT NULL, " +
+                        "`refOk` INTEGER NOT NULL, `valid` INTEGER NOT NULL, `voidReason` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
             }
         }
     }

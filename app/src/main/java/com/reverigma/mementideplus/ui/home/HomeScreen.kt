@@ -93,7 +93,9 @@ import com.reverigma.mementideplus.util.rememberMaterialIconBitmap
 fun HomeScreen(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
-    onAddHabit: () -> Unit = {}
+    onAddHabit: () -> Unit = {},
+    onStartContract: () -> Unit = {},
+    onMyContracts: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val advancedMode by viewModel.advancedMode.collectAsState()
@@ -131,6 +133,10 @@ fun HomeScreen(
                     TodayProgress(state.doneCount, state.total)
                     Spacer(Modifier.height(8.dp))
                 }
+                Spacer(Modifier.height(8.dp))
+                ActionButton(onClick = onStartContract, text = "发起强制自律契约")
+                Spacer(Modifier.height(8.dp))
+                ActionButton(onClick = onMyContracts, text = "我的契约")
             }
 
             if (state.items.isEmpty()) {

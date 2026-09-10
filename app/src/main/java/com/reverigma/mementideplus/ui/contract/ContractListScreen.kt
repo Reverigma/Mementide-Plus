@@ -1,0 +1,139 @@
+package com.reverigma.mementideplus.ui.contract
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
+import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
+import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
+import com.reverigma.mementideplus.data.model.CONTRACT_FAILED
+import com.reverigma.mementideplus.data.model.CONTRACT_PENDING_CONFIRM
+import com.reverigma.mementideplus.data.model.CONTRACT_SUCCESS
+import com.reverigma.mementideplus.ui.components.ActionButton
+import com.reverigma.mementideplus.ui.components.GlassCard
+
+/** 我的契约：列表 + 状态 + 操作（二次确认/取消/提交证据/查看证书） */
+@Composable
+fun ContractListScreen(
+    viewModel: ContractListViewModel,
+    modifier: Modifier = Modifier,
+    onSubmitEvidence: (String) -> Unit = {}
+) {
+    val rows by viewModel.contracts.collectAsState()
+    val cert by viewModel.certificate.collectAsState()
+
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text("我的契约", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+        }
+        if (rows.isEmpty()) {
+            Text(
+                "还没有契约。回首页点「发起强制自律契约」创建。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(20.dp)
+            )
+        } else {
+            LazyColumn(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(rows, key = { it.contract.id }) { row ->
+                    ContractRowCard(
+                        row = row,
+                        onConfirm = { viewModel.confirmActivate(row.contract.id) },
+                        onCancel = { viewModel.cancelContract(row.contract.id) },
+                        onSubmitEvidence = { onSubmitEvidence(row.contract.id) },
+                        onShowCertificate = { viewModel.showCertificate(row.certificate) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (cert != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissCertificate() },
+            title = { Text("捐款电子证书") },
+            text = { Text(cert!!, style = MaterialTheme.typography.bodySmall) },
+            confirmButton = { TextButton(onClick = { viewModel.dismissCertificate() }) { Text("知道了") } }
+        )
+    }
+}
+
+@Composable
+private fun ContractRowCard(
+    row: ContractListViewModel.ContractRow,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    onSubmitEvidence: () -> Unit,
+    onShowCertificate: () -> Unit
+) {
+    val c = row.contract
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                Text("${c.goalValue} kg 减重契约（${c.periodDays}天）", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(statusLabel(c.status), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("押金 ${c.depositAmount} 元 · 公益机构 ${c.charityIds}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            if (c.status == CONTRACT_ACTIVE) {
+                Spacer(Modifier.height(4.dp))
+                Text("剩余 ${row.daysLeft} 天 · 作废 ${c.voidCount} 次 · 缺席 ${c.missedWeeks} 周", style = MaterialTheme.typography.bodySmall)
+            }
+
+            when {
+                c.status == CONTRACT_PENDING_CONFIRM -> {
+                    Spacer(Modifier.height(10.dp))
+                    Text("冷静期已结束。请二次确认是否开始契约（确认后将冻结押金）。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButton(onClick = onConfirm, text = "确认开始契约")
+                        ActionButton(onClick = onCancel, text = "放弃（退回押金）")
+                    }
+                }
+                c.status == CONTRACT_COOLING -> {
+                    Spacer(Modifier.height(10.dp))
+                    Text("冷静期中，可无理由取消。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    ActionButton(onClick = onCancel, text = "取消契约")
+                }
+                c.status == CONTRACT_ACTIVE -> {
+                    Spacer(Modifier.height(10.dp))
+                    ActionButton(onClick = onSubmitEvidence, text = "提交今日证据")
+                }
+                c.status == CONTRACT_FAILED -> {
+                    Spacer(Modifier.height(10.dp))
+                    ActionButton(onClick = onShowCertificate, text = "查看捐款证书")
+                }
+            }
+        }
+    }
+}
+
+private fun statusLabel(s: String): String = when (s) {
+    CONTRACT_ACTIVE -> "进行中"
+    CONTRACT_SUCCESS -> "已达成（押金退回）"
+    CONTRACT_FAILED -> "未达成（已捐出）"
+    CONTRACT_CANCELLED -> "已取消（押金退回）"
+    CONTRACT_PENDING_CONFIRM -> "待二次确认"
+    else -> "冷静期"
+}

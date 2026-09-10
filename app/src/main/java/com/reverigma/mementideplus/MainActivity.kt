@@ -35,6 +35,12 @@ import com.reverigma.mementideplus.ui.anniversary.AnniversaryViewModel
 import com.reverigma.mementideplus.ui.components.AppBackground
 import com.reverigma.mementideplus.ui.components.GlassFab
 import com.reverigma.mementideplus.ui.components.JournalDock
+import com.reverigma.mementideplus.ui.contract.ContractListScreen
+import com.reverigma.mementideplus.ui.contract.ContractListViewModel
+import com.reverigma.mementideplus.ui.contract.ContractScreen
+import com.reverigma.mementideplus.ui.contract.ContractViewModel
+import com.reverigma.mementideplus.ui.contract.EvidenceSubmitScreen
+import com.reverigma.mementideplus.ui.contract.EvidenceViewModel
 import com.reverigma.mementideplus.ui.home.AddHabitDialog
 import com.reverigma.mementideplus.ui.home.HomeScreen
 import com.reverigma.mementideplus.ui.home.HomeViewModel
@@ -71,6 +77,9 @@ class MainActivity : ComponentActivity() {
                 val homeVm: HomeViewModel = hiltViewModel()
                 val anniVm: AnniversaryViewModel = hiltViewModel()
                 val statsVm: StatsViewModel = hiltViewModel()
+                val contractVm: ContractViewModel = hiltViewModel()
+                val contractListVm: ContractListViewModel = hiltViewModel()
+                val evidenceVm: EvidenceViewModel = hiltViewModel()
                 var showAddHabit by remember { mutableStateOf(false) }
                 var showAddAnni by remember { mutableStateOf(false) }
 
@@ -92,6 +101,9 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     val backStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = backStackEntry?.destination?.route
+                    // 契约相关页面为全屏流程，隐藏 tab 覆盖层
+                    val isFlowRoute = currentRoute == "contract" || currentRoute == "contracts" ||
+                        currentRoute?.startsWith("evidence") == true
                     val selected = when (currentRoute) {
                         "anniversary" -> 1
                         "stats" -> 2
@@ -105,13 +117,33 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize()
                     ) {
                         composable("today") {
-                            HomeScreen(homeVm, Modifier.fillMaxSize(), onAddHabit = { showAddHabit = true })
+                            HomeScreen(
+                                homeVm,
+                                Modifier.fillMaxSize(),
+                                onAddHabit = { showAddHabit = true },
+                                onStartContract = { navController.navigate("contract") },
+                                onMyContracts = { navController.navigate("contracts") }
+                            )
                         }
                         composable("anniversary") {
                             AnniversaryScreen(anniVm, Modifier.fillMaxSize(), onAddAnniversary = { showAddAnni = true })
                         }
                         composable("stats") {
                             StatsScreen(statsVm, Modifier.fillMaxSize())
+                        }
+                        composable("contract") {
+                            ContractScreen(contractVm, Modifier.fillMaxSize())
+                        }
+                        composable("contracts") {
+                            ContractListScreen(
+                                contractListVm,
+                                Modifier.fillMaxSize(),
+                                onSubmitEvidence = { cid -> navController.navigate("evidence/$cid") }
+                            )
+                        }
+                        composable("evidence/{contractId}") { entry ->
+                            val cid = entry.arguments?.getString("contractId").orEmpty()
+                            EvidenceSubmitScreen(cid, evidenceVm, Modifier.fillMaxSize())
                         }
                         composable("settings") {
                             SettingsScreen(settingsVm, Modifier.fillMaxSize())
@@ -120,7 +152,7 @@ class MainActivity : ComponentActivity() {
 
                     // 覆盖层：悬浮纸感 Dock + FAB（不占内容流空间）
                     Box(Modifier.fillMaxSize()) {
-                        if (selected != 2 && selected != 3) {
+                        if (!isFlowRoute && selected != 2 && selected != 3) {
                             GlassFab(
                                 onClick = { if (selected == 0) showAddHabit = true else showAddAnni = true },
                                 modifier = Modifier
@@ -129,7 +161,7 @@ class MainActivity : ComponentActivity() {
                                     .padding(end = 20.dp, bottom = 104.dp)
                             )
                         }
-                        JournalDock(
+                        if (!isFlowRoute) JournalDock(
                             selected = selected,
                             onSelect = { index ->
                                 val route = when (index) {
