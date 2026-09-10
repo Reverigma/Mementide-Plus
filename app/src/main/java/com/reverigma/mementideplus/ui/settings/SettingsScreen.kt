@@ -72,6 +72,7 @@ import android.content.Intent
 import android.provider.Settings
 import com.reverigma.mementideplus.BuildConfig
 import com.reverigma.mementideplus.reminder.ReminderScheduler
+import com.reverigma.mementideplus.ui.components.DockClearance
 import com.reverigma.mementideplus.ui.components.GlassCard
 import com.reverigma.mementideplus.util.DateUtils
 import com.reverigma.mementideplus.util.ImageStore
@@ -176,7 +177,7 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = DockClearance)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -783,3 +784,4 @@ private fun installDownloadedApk(context: Context, filePath: String) {
     }
     context.startActivity(intent)
 }
+

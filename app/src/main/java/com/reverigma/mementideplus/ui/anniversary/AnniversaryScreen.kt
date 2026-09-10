@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverigma.mementideplus.data.model.Anniversary
 import com.reverigma.mementideplus.ui.components.ActionButton
+import com.reverigma.mementideplus.ui.components.DockClearance
 import com.reverigma.mementideplus.ui.components.GlassCard
 import com.reverigma.mementideplus.ui.components.HabitIcon
 import com.reverigma.mementideplus.ui.components.OnResumeRefresh
@@ -93,7 +94,7 @@ fun AnniversaryScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp
+            start = 20.dp, end = 20.dp, top = 16.dp, bottom = DockClearance
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

@@ -69,14 +69,14 @@ fun JournalDock(
     val surface = MaterialTheme.colorScheme.surface
     val outline = MaterialTheme.colorScheme.outline
     val style = LocalGlassStyle.current
-    val alpha = glassAlpha(style, isDark)
+    val alpha = glassAlpha(style, isDark) * DOCK_ALPHA_FACTOR
     val capsule = Brush.verticalGradient(listOf(
         surface.copy(alpha = alpha),
         surface.copy(alpha = alpha * 0.92f)
     ))
     // 顶部高光（玻璃上沿反光）
     val specular = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = if (isDark) 0.20f else 0.60f), Color.Transparent)
+        listOf(Color.White.copy(alpha = if (isDark) 0.12f else 0.30f), Color.Transparent)
     )
     val shadowColor = if (isDark) Color(0x73000000) else Color(0x453C3127)
     val pillColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
@@ -167,3 +167,16 @@ fun JournalDock(
         }
     }
 }
+
+/**
+ * 底部悬浮胶囊(Dock)对滚动内容的**安全让位高度**（与胶囊几何同源，改胶囊高度时这里同步）：
+ * 底边距 12dp + 胶囊高 60dp = 72dp，再留 8dp 视觉间隙。
+ * 滚动列表底部留出它，划到底时最后一项刚好停在胶囊上方；滚动途中内容仍会从胶囊下方经过（玻璃透出）。
+ */
+val DockClearance = 80.dp
+
+/**
+ * 胶囊相对卡片的**透明度倍率**：胶囊浮在内容上方，需要更透才能透出下面滚过的内容。
+ * 1.0 = 和卡片一样实（会导致后面内容被"洗白"看不出）；0.5 表示只有卡片一半的不透明度。
+ */
+private const val DOCK_ALPHA_FACTOR = 0.5f
