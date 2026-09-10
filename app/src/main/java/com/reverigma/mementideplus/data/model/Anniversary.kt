@@ -24,7 +24,7 @@ data class Anniversary(
     val iconName: String = "",
     /** 关联图片的本地绝对路径（可选），生成海报时作为背景图 */
     val imagePath: String = "",
-    val colorInt: Int = 0xFFE11D48.toInt(),       // 卡片主题色（玫瑰红）
+    val colorInt: Int = 0xFFC4663F.toInt(),       // 卡片主题色（陶土，与主题一致；原为玫瑰红）
     val date: String,                          // solar: yyyy-MM-dd；lunar: MM-dd（农历月日）
     val repeatType: String = REPEAT_YEARLY,    // yearly | monthly | none
     val note: String = "",

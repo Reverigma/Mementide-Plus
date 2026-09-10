@@ -1,0 +1,10 @@
+<resources>
+    <!-- 深色：暖调深纸（与 Theme.kt 的 DarkBackground 一致）；状态栏图标转亮 -->
+    <style name="Theme.Mementide" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#FF231F1A</item>
+        <item name="android:navigationBarColor">#FF231F1A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#FF231F1A</item>
+    </style>
+</resources>

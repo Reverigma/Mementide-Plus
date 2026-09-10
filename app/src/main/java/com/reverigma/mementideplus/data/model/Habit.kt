@@ -12,7 +12,7 @@ data class Habit(
     val iconName: String = "",
     /** 关联图片的本地绝对路径（可选），生成海报时作为背景图 */
     val imagePath: String = "",
-    val colorInt: Int = 0xFF4F46E5.toInt(),
+    val colorInt: Int = 0xFFB5492B.toInt(),   // 默认朱砂（与主题一致，原为靛蓝）
     val targetPerWeek: Int = 7,
     val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis()

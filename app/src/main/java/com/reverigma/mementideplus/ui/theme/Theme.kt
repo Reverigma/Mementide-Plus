@@ -1,5 +1,6 @@
 package com.reverigma.mementideplus.ui.theme
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -8,7 +9,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 
 /*
@@ -44,9 +49,9 @@ private val OnBackground = Color(0xFF433529)
 private val Surface = Color(0xFFFFFBF0)
 private val OnSurface = Color(0xFF433529)
 private val SurfaceVariant = Color(0xFFEDE3D0)
-private val OnSurfaceVariant = Color(0xFF7C6E5B)
-private val Outline = Color(0xFFC8B79F)
-private val OutlineVariant = Color(0xFFE2D6C1)
+private val OnSurfaceVariant = Color(0xFF6F6250)   // 加深：在卡片上 4.66 / 背景上 5.18（原 3.89 不达标）
+private val Outline = Color(0xFF9E866F)            // 加深到 3.01:1（原 1.71，卡片/输入框边界几乎看不见）
+private val OutlineVariant = Color(0xFFC7B496)     // 分隔线 1.76（原 1.25）
 private val InverseSurface = Color(0xFF3C3127)
 private val InverseOnSurface = Color(0xFFF1E7D6)
 private val InversePrimary = Color(0xFFE9BE9C)
@@ -69,34 +74,34 @@ private val DarkOnSecondary = Color(0xFF22291B)
 private val DarkSecondaryContainer = Color(0xFF3A4432)
 private val DarkOnSecondaryContainer = Color(0xFFD6E0C6)
 
-private val DarkTertiary = Color(0xFFB98F86)       // 灰玫瑰（无黄）
-private val DarkOnTertiary = Color(0xFF2C1B17)
-private val DarkTertiaryContainer = Color(0xFF4A322C)
-private val DarkOnTertiaryContainer = Color(0xFFE2C8C0)
+private val DarkTertiary = Color(0xFFD9A85C)       // 暖蜂蜜（原灰玫瑰 B98F86，丢了浅色的蜜黄强调）
+private val DarkOnTertiary = Color(0xFF3A2A0C)
+private val DarkTertiaryContainer = Color(0xFF54401C)
+private val DarkOnTertiaryContainer = Color(0xFFF0DDB4)
 
 private val DarkError = Color(0xFFDD7A61)
 private val DarkOnError = Color(0xFF3A1C12)
 private val DarkErrorContainer = Color(0xFF6E3A2E)
 private val DarkOnErrorContainer = Color(0xFFF4CBC0)
 
-private val DarkBackground = Color(0xFF1D1C1A)     // 中性炭黑
+private val DarkBackground = Color(0xFF231F1A)     // 暖调深纸（原中性炭黑 1D1C1A，与浅色米纸身份不一致）
 private val DarkOnBackground = Color(0xFFE4DCCE)
-private val DarkSurface = Color(0xFF282724)
+private val DarkSurface = Color(0xFF2B2620)
 private val DarkOnSurface = Color(0xFFE4DCCE)
-private val DarkSurfaceVariant = Color(0xFF343230)
-private val DarkOnSurfaceVariant = Color(0xFFABA395)
-private val DarkOutline = Color(0xFF4D4A42)
-private val DarkOutlineVariant = Color(0xFF3A3833)
+private val DarkSurfaceVariant = Color(0xFF3A342C)
+private val DarkOnSurfaceVariant = Color(0xFFB3AA98)
+private val DarkOutline = Color(0xFF7A7263)        // 3.58:1（原 1.92）
+private val DarkOutlineVariant = Color(0xFF514A3F)
 private val DarkInverseSurface = Color(0xFFE4DCCE)
-private val DarkInverseOnSurface = Color(0xFF2A2723)
+private val DarkInverseOnSurface = Color(0xFF2E2822)
 private val DarkInversePrimary = Color(0xFFB26A42)
 private val DarkSurfaceTint = DarkPrimary
 
-private val DarkSurfaceContainerLowest = Color(0xFF181715)
-private val DarkSurfaceContainerLow = Color(0xFF211F1D)
-private val DarkSurfaceContainer = Color(0xFF2A2825)
-private val DarkSurfaceContainerHigh = Color(0xFF333130)
-private val DarkSurfaceContainerHighest = Color(0xFF3D3B39)
+private val DarkSurfaceContainerLowest = Color(0xFF1D1A16)
+private val DarkSurfaceContainerLow = Color(0xFF272219)
+private val DarkSurfaceContainer = Color(0xFF2E2822)
+private val DarkSurfaceContainerHigh = Color(0xFF37312A)
+private val DarkSurfaceContainerHighest = Color(0xFF423B32)
 
 private val LightColorScheme = lightColorScheme(
     primary = Primary,
@@ -182,8 +187,23 @@ fun MementideTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    // 系统栏（状态栏/导航栏）跟随**App 选择的模式**，而不是系统模式：
+    // 否则"系统深色 + App 浅色"时会出现深色状态栏压在米色界面上。
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            window.statusBarColor = colorScheme.background.toArgb()
+            window.navigationBarColor = colorScheme.background.toArgb()
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = colorScheme,
         shapes = MementideShapes,
         typography = Typography(),
         content = content

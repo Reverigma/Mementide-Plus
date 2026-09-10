@@ -60,13 +60,15 @@ fun AddHabitDialog(
 ) {
     var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "") }
     var iconName by remember(initial?.id) { mutableStateOf(initial?.iconName?.takeIf { it.isNotBlank() } ?: "star") }
-    var color by remember(initial?.id) { mutableStateOf(initial?.colorInt ?: 0xFF4F46E5.toInt()) }
+    var color by remember(initial?.id) { mutableStateOf(initial?.colorInt ?: 0xFFB5492B.toInt()) }
     var target by remember(initial?.id) { mutableStateOf(initial?.targetPerWeek ?: 7) }
     var imagePath by remember(initial?.id) { mutableStateOf(initial?.imagePath ?: "") }
 
+    // 与主题一致的习惯可选色（复古纸感：朱砂 / 陶土 / 琥珀 / 蜂蜜 / 鼠尾草 / 松绿 / 墨棕 / 紫藤），
+    // 原为硬编码的 Tailwind 亮色（靛蓝/天蓝/翠绿/品红…），与米纸主题冲突
     val colors = listOf(
-        0xFF4F46E5, 0xFF0EA5E9, 0xFF10B981, 0xFFF59E0B,
-        0xFFEF4444, 0xFF8B5CF6, 0xFFEC4899, 0xFF14B8A6
+        0xFFB5492B, 0xFFC4663F, 0xFFD08A3C, 0xFFBA8A2E,
+        0xFF7A8B6A, 0xFF4F6B4A, 0xFF8C5A7A, 0xFF6B4A2F
     ).map { it.toInt() }
 
     val context = LocalContext.current

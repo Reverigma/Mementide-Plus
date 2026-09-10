@@ -38,7 +38,13 @@ fun GlassFab(
     val style = LocalUiStyle.current
     // ---- 安卓原生：Material 3 FloatingActionButton ----
     if (style.isNative) {
-        FloatingActionButton(onClick = onClick, modifier = modifier) {
+        FloatingActionButton(
+            onClick = onClick,
+            modifier = modifier,
+            // 用品牌主色（M3 默认是浅桃色 primaryContainer，在米纸底上发灰、不搭）
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
             Icon(Icons.Filled.Add, "添加")
         }
         return

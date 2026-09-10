@@ -17,7 +17,7 @@ import com.reverigma.mementideplus.data.model.EvidenceRecord
 
 @Database(
     entities = [Habit::class, HabitRecord::class, Anniversary::class, Contract::class, EvidenceRecord::class],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -86,6 +86,31 @@ abstract class AppDatabase : RoomDatabase() {
                         "`refOk` INTEGER NOT NULL, `valid` INTEGER NOT NULL, `voidReason` TEXT NOT NULL, " +
                         "PRIMARY KEY(`id`))"
                 )
+            }
+        }
+
+        /**
+         * v8 -> v9：把历史习惯/纪念日的「硬编码 Tailwind 亮色」统一迁移到与主题一致的复古暖色。
+         * （旧色板与米纸主题冲突：靛蓝/天蓝/翠绿/品红等；仅替换已知的 9 个旧值，其它自定义色不动）
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val remap = """
+                    CASE colorInt
+                        WHEN -11581723 THEN -4896469    -- 靛蓝 4F46E5 → 朱砂 B5492B
+                        WHEN -15817239 THEN -3905985    -- 天蓝 0EA5E9 → 陶土 C4663F
+                        WHEN -15681151 THEN -3110340    -- 翠绿 10B981 → 琥珀 D08A3C
+                        WHEN -680437  THEN -4552146     -- 琥珀 F59E0B → 蜂蜜 BA8A2E
+                        WHEN -1096636 THEN -8746134     -- 红   EF4444 → 鼠尾草 7A8B6A
+                        WHEN -7643914 THEN -11572406    -- 紫   8B5CF6 → 松绿 4F6B4A
+                        WHEN -1292135 THEN -7579014     -- 品红 EC4899 → 紫藤 8C5A7A
+                        WHEN -15419226 THEN -9745873    -- 青   14B8A6 → 墨棕 6B4A2F
+                        WHEN -2024120 THEN -3905985     -- 玫瑰 E11D48 → 陶土 C4663F
+                        ELSE colorInt
+                    END
+                """.trimIndent()
+                db.execSQL("UPDATE habits SET colorInt = $remap")
+                db.execSQL("UPDATE anniversaries SET colorInt = $remap")
             }
         }
     }
