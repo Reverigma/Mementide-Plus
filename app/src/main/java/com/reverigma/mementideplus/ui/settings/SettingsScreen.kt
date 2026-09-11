@@ -73,8 +73,10 @@ import android.provider.Settings
 import com.reverigma.mementideplus.BuildConfig
 import com.reverigma.mementideplus.reminder.ReminderScheduler
 import com.reverigma.mementideplus.ui.components.DockClearance
+import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.AppCard
 import com.reverigma.mementideplus.util.DateUtils
+import com.reverigma.mementideplus.util.AppShare
 import com.reverigma.mementideplus.util.ImageStore
 import java.io.File
 import kotlinx.coroutines.launch
@@ -111,6 +113,8 @@ fun SettingsScreen(
     }
 
     val context = LocalContext.current
+    // 本机是否留有更新下载的安装包（可直接分享）
+    val downloadedApk = remember { AppShare.downloadedApk(context) }
     val scope = rememberCoroutineScope()
 
     fun scheduleReminder() {
@@ -488,6 +492,39 @@ fun SettingsScreen(
                 }
             }
 
+            // 分享软件
+            AppCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("分享软件", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "把 Mementide Plus 分享给朋友（附下载链接）；若本机已下载过安装包，也可以直接分享安装包。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ActionButton(
+                            onClick = {
+                                AppShare.shareLink(context, updateSource, BuildConfig.VERSION_NAME)
+                            },
+                            text = "分享下载链接"
+                        )
+                        if (downloadedApk != null) {
+                            ActionButton(
+                                onClick = {
+                                    AppShare.shareApk(context, downloadedApk, updateSource, BuildConfig.VERSION_NAME)
+                                },
+                                text = "分享安装包"
+                            )
+                        }
+                    }
+                }
+            }
+
             // 检查更新
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -742,7 +779,7 @@ fun SettingsScreen(
 private fun installDownloadedApk(context: Context, filePath: String) {
     val uri = FileProvider.getUriForFile(
         context,
-        "com.reverigma.mementideplus.fileprovider",
+        com.reverigma.mementideplus.util.AppShare.AUTHORITY,
         File(filePath)
     )
     val intent = Intent(Intent.ACTION_VIEW).apply {

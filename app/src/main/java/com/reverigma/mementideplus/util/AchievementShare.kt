@@ -77,7 +77,7 @@ object AchievementShare {
             file.outputStream().use {
                 bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
             }
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            FileProvider.getUriForFile(context, AppShare.AUTHORITY, file)   // authority 是固定值：applicationId(habittrack) 与 namespace(mementideplus) 不同，用 packageName 拼会找不到 provider 直接抛异常
         }
     }
 }

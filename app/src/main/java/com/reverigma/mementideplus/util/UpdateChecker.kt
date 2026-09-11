@@ -36,6 +36,12 @@ object UpdateChecker {
         else -> "https://github.com/$OWNER/$REPO/releases/download"
     }
 
+    /** 项目下载页（releases 页），用于「分享软件」 */
+    fun releasePageUrl(source: String): String = when (source) {
+        SOURCE_GITEE -> "https://gitee.com/$OWNER/$REPO/releases/latest"
+        else -> "https://github.com/$OWNER/$REPO/releases/latest"
+    }
+
     /** 最新版本信息 */
     data class LatestRelease(val version: String, val apkUrl: String, val source: String)
 
