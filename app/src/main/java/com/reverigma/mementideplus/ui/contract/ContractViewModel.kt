@@ -9,7 +9,8 @@ import com.reverigma.mementideplus.data.model.Contract
 import com.reverigma.mementideplus.data.model.DEPOSIT_OPTIONS
 import com.reverigma.mementideplus.data.model.GOAL_TYPE_WEIGHT
 import com.reverigma.mementideplus.data.repo.ContractRepository
-import com.reverigma.mementideplus.util.MementideLink
+import com.reverigma.mementideplus.data.repo.FailureRateRepository
+import com.reverigma.mementideplus.data.repo.FailureRateResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,20 +37,36 @@ data class ContractDraft(
 
 @HiltViewModel
 class ContractViewModel @Inject constructor(
-    private val repo: ContractRepository
+    private val repo: ContractRepository,
+    private val failureRepo: FailureRateRepository
 ) : ViewModel() {
 
     private val _draft = MutableStateFlow(ContractDraft())
     val draft: StateFlow<ContractDraft> = _draft
 
+    /** 最近 30 天打卡算出的失败率（null = 数据不足） */
+    private val _failureRate = MutableStateFlow<FailureRateResult?>(null)
+    val failureRate: StateFlow<FailureRateResult?> = _failureRate
+
     fun setGoalValue(v: String) { _draft.value = _draft.value.copy(goalValue = v) }
     fun setAmount(amount: Int) { _draft.value = _draft.value.copy(depositAmount = amount) }
     fun setAgreed(a: Boolean) { _draft.value = _draft.value.copy(agreed = a) }
 
-    /** Mementide 联动：导入失败率 → 给出建议押金并预选 */
-    fun applyFailureRate(rate: Double) {
-        val sug = MementideLink.suggestDeposit(rate)
-        _draft.value = _draft.value.copy(failureRate = rate, suggestedDeposit = sug, depositAmount = sug)
+    /**
+     * 失败率由 App 自己的打卡数据算出（见 [FailureRateRepository]），
+     * 不再需要从外部文件导入。
+     */
+    fun loadFailureRate() {
+        viewModelScope.launch {
+            val r = failureRepo.recent(30)
+            _failureRate.value = r
+            _draft.value = _draft.value.copy(suggestedDeposit = r.rate?.let { FailureRateRepository.suggestDeposit(it) })
+        }
+    }
+
+    /** 采用建议押金 */
+    fun applySuggestedDeposit() {
+        _draft.value.suggestedDeposit?.let { sug -> _draft.value = _draft.value.copy(depositAmount = sug) }
     }
 
     /** 进入公益机构步骤：从池中随机抽2个 */

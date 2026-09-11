@@ -33,7 +33,7 @@ import com.reverigma.mementideplus.ui.anniversary.AddAnniversaryDialog
 import com.reverigma.mementideplus.ui.anniversary.AnniversaryScreen
 import com.reverigma.mementideplus.ui.anniversary.AnniversaryViewModel
 import com.reverigma.mementideplus.ui.components.AppBackground
-import com.reverigma.mementideplus.ui.components.GlassFab
+import com.reverigma.mementideplus.ui.components.AppFab
 import com.reverigma.mementideplus.ui.components.JournalDock
 import com.reverigma.mementideplus.ui.contract.ContractListScreen
 import com.reverigma.mementideplus.ui.contract.ContractListViewModel
@@ -49,8 +49,6 @@ import com.reverigma.mementideplus.ui.settings.SettingsScreen
 import com.reverigma.mementideplus.ui.settings.SettingsViewModel
 import com.reverigma.mementideplus.ui.stats.StatsScreen
 import com.reverigma.mementideplus.ui.stats.StatsViewModel
-import com.reverigma.mementideplus.ui.theme.UiStyle
-import com.reverigma.mementideplus.ui.theme.LocalUiStyle
 import com.reverigma.mementideplus.ui.theme.MementideTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -68,11 +66,7 @@ class MainActivity : ComponentActivity() {
                 1 -> false
                 else -> isSystemInDarkTheme()
             }
-            val glassStyle by settingsVm.glassStyle.collectAsState()
             val appBackground by settingsVm.appBackgroundImage.collectAsState()
-            CompositionLocalProvider(
-                LocalUiStyle provides if (glassStyle == "native") UiStyle.NATIVE else UiStyle.FROSTED
-            ) {
             MementideTheme(darkTheme = isDark) {
                 val homeVm: HomeViewModel = hiltViewModel()
                 val anniVm: AnniversaryViewModel = hiltViewModel()
@@ -153,7 +147,7 @@ class MainActivity : ComponentActivity() {
                     // 覆盖层：悬浮纸感 Dock + FAB（不占内容流空间）
                     Box(Modifier.fillMaxSize()) {
                         if (!isFlowRoute && selected != 2 && selected != 3) {
-                            GlassFab(
+                            AppFab(
                                 onClick = { if (selected == 0) showAddHabit = true else showAddAnni = true },
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
@@ -199,7 +193,6 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
-            }
             }
         }
     }

@@ -26,7 +26,7 @@ import com.reverigma.mementideplus.data.model.CONTRACT_FAILED
 import com.reverigma.mementideplus.data.model.CONTRACT_PENDING_CONFIRM
 import com.reverigma.mementideplus.data.model.CONTRACT_SUCCESS
 import com.reverigma.mementideplus.ui.components.ActionButton
-import com.reverigma.mementideplus.ui.components.GlassCard
+import com.reverigma.mementideplus.ui.components.AppCard
 
 /** 我的契约：列表 + 状态 + 操作（二次确认/取消/提交证据/查看证书） */
 @Composable
@@ -86,7 +86,7 @@ private fun ContractRowCard(
     onShowCertificate: () -> Unit
 ) {
     val c = row.contract
-    GlassCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 Text("${c.goalValue} kg 减重契约（${c.periodDays}天）", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

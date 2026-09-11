@@ -73,7 +73,7 @@ import android.provider.Settings
 import com.reverigma.mementideplus.BuildConfig
 import com.reverigma.mementideplus.reminder.ReminderScheduler
 import com.reverigma.mementideplus.ui.components.DockClearance
-import com.reverigma.mementideplus.ui.components.GlassCard
+import com.reverigma.mementideplus.ui.components.AppCard
 import com.reverigma.mementideplus.util.DateUtils
 import com.reverigma.mementideplus.util.ImageStore
 import java.io.File
@@ -88,7 +88,6 @@ fun SettingsScreen(
     val appLockEnabled by viewModel.appLockEnabled.collectAsState()
     val hasPin by viewModel.hasPin.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
-    val glassStyle by viewModel.glassStyle.collectAsState()
     val reminderEnabled by viewModel.reminderEnabled.collectAsState()
     val reminderTime by viewModel.reminderTime.collectAsState()
     val advancedMode by viewModel.advancedMode.collectAsState()
@@ -194,7 +193,7 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(12.dp))
             // 外观
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text("外观", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(14.dp))
@@ -224,45 +223,13 @@ fun SettingsScreen(
                 }
             }
 
-            // 界面风格（磨砂玻璃 / 安卓原生 Material 3）
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("界面风格", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "切换磨砂玻璃质感 / 安卓原生（Material 3）外观，实时生效。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(
-                            "frosted" to "磨砂玻璃",
-                            "native" to "安卓原生"
-                        ).forEach { (value, label) ->
-                            FilterChip(
-                                shape = RoundedCornerShape(50),
-                                selected = glassStyle == value,
-                                onClick = { viewModel.setGlassStyle(value) },
-                                label = { Text(label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = Color.Transparent,
-                                    selectedContainerColor = Color.Transparent,
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
             // 自定义软件背景图
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text("背景图", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "选择一张图片作为软件背景，玻璃卡片会浮在其上；不设置则用默认渐变。",
+                        "选择一张图片作为软件背景，不设置则用主题纯色背景。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -302,7 +269,7 @@ fun SettingsScreen(
             }
 
             // 应用锁
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -337,7 +304,7 @@ fun SettingsScreen(
             }
 
             // 每日提醒
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -390,7 +357,7 @@ fun SettingsScreen(
             }
 
             // 高级模式
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -411,7 +378,7 @@ fun SettingsScreen(
             }
 
             // 统计页视图
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text("统计页视图", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
@@ -501,7 +468,7 @@ fun SettingsScreen(
             }
 
             // 海报预览
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -522,7 +489,7 @@ fun SettingsScreen(
             }
 
             // 检查更新
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -590,7 +557,7 @@ fun SettingsScreen(
             }
 
             // 数据备份
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text("数据备份", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))

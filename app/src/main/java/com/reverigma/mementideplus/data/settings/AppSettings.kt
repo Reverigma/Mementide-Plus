@@ -67,16 +67,7 @@ class AppSettings @Inject constructor(
     private val _updateSource = MutableStateFlow(prefs.getString(KEY_UPDATE_SOURCE, "gitee") ?: "gitee")
     val updateSource: StateFlow<String> = _updateSource.asStateFlow()
 
-    /**
-     * 界面风格："frosted"（磨砂玻璃）或 "native"（安卓原生 Material 3），默认磨砂。
-     * 旧版本存过 "ios"（iOS 液态玻璃，已下线）→ 迁移为 "frosted"。
-     */
-    private val _glassStyle = MutableStateFlow(
-        (prefs.getString(KEY_GLASS_STYLE, "frosted") ?: "frosted").let { if (it == "ios") "frosted" else it }
-    )
-    val glassStyle: StateFlow<String> = _glassStyle.asStateFlow()
-
-    /** 自定义软件背景图（应用私有目录的绝对路径，空=用默认渐变背景） */
+    /** 自定义软件背景图（应用私有目录的绝对路径，空=用主题纯色背景） */
     private val _appBackgroundImage = MutableStateFlow(prefs.getString(KEY_APP_BACKGROUND, "") ?: "")
     val appBackgroundImage: StateFlow<String> = _appBackgroundImage.asStateFlow()
 
@@ -130,11 +121,6 @@ class AppSettings @Inject constructor(
     fun setUpdateSource(source: String) {
         prefs.edit { putString(KEY_UPDATE_SOURCE, source) }
         _updateSource.value = source
-    }
-
-    fun setGlassStyle(style: String) {
-        prefs.edit { putString(KEY_GLASS_STYLE, style) }
-        _glassStyle.value = style
     }
 
     fun setAppBackgroundImage(path: String) {
@@ -206,7 +192,6 @@ class AppSettings @Inject constructor(
         private const val KEY_STATS_ORDER = "stats_view_order"
         private const val KEY_POSTER_TAP = "poster_tap"
         private const val KEY_UPDATE_SOURCE = "update_source"
-        private const val KEY_GLASS_STYLE = "glass_style"
         private const val KEY_APP_BACKGROUND = "app_background"
     }
 }

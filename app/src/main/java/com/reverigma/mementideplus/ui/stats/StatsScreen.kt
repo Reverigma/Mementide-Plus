@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import com.reverigma.mementideplus.ui.components.DockClearance
-import com.reverigma.mementideplus.ui.components.GlassCard
+import com.reverigma.mementideplus.ui.components.AppCard
 import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.util.DateUtils
 @Composable
@@ -126,7 +126,7 @@ fun StatsScreen(viewModel: StatsViewModel, modifier: Modifier = Modifier) {
             views.forEach { v ->
                 when (v) {
                     "month" -> item {
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(20.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -161,7 +161,7 @@ fun StatsScreen(viewModel: StatsViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                     "heatmap" -> item {
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(20.dp)) {
                                 Text(
                                     "近 18 周打卡密度",
@@ -231,7 +231,7 @@ private fun SummaryCard(
     unit: String = "",
     color: Color
 ) {
-    GlassCard(modifier = modifier) {
+    AppCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally

@@ -5,11 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,38 +24,30 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.data.model.DEPOSIT_OPTIONS
+import com.reverigma.mementideplus.data.repo.FailureRateRepository
+import com.reverigma.mementideplus.data.repo.FailureRateResult
 import com.reverigma.mementideplus.ui.components.ActionButton
-import com.reverigma.mementideplus.ui.components.GlassCard
-import com.reverigma.mementideplus.util.MementideLink
+import com.reverigma.mementideplus.ui.components.AppCard
 
 /**
  * 强制自律契约创建流程（P0 骨架）：
  * GOAL → DEPOSIT → CHARITY → AGREE → DONE。
  * 后端/支付为 stub，仅做本地状态流转 + 7天冷静期。
  */
-private const val PICK_MIME = "application/json"
-
 @Composable
 fun ContractScreen(viewModel: ContractViewModel, modifier: Modifier = Modifier) {
     val d by viewModel.draft.collectAsState()
-    val ctx = LocalContext.current
-    // Mementide 联动：导入失败率 JSON
-    val ratePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            try {
-                val json = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
-                MementideLink.parseFailureRate(json)?.let { viewModel.applyFailureRate(it) }
-            } catch (_: Exception) { }
-        }
-    }
+    val rate by viewModel.failureRate.collectAsState()
+    // 失败率按本机打卡数据即时算出
+    LaunchedEffect(Unit) { viewModel.loadFailureRate() }
 
     Column(modifier.fillMaxSize()) {
         // 顶部：标题 + 关闭
@@ -82,9 +71,9 @@ fun ContractScreen(viewModel: ContractViewModel, modifier: Modifier = Modifier) 
                 ContractStep.GOAL -> GoalStep(
                     value = d.goalValue,
                     onValue = viewModel::setGoalValue,
-                    failureRate = d.failureRate,
-                    suggestedDeposit = d.suggestedDeposit,
-                    onImportFailureRate = { ratePicker.launch(PICK_MIME) }
+                    rate = rate,
+                    deposit = d.depositAmount,
+                    onApplySuggested = viewModel::applySuggestedDeposit
                 )
                 ContractStep.DEPOSIT -> DepositStep(amount = d.depositAmount, onAmount = viewModel::setAmount)
                 ContractStep.CHARITY -> CharityStep(charities = d.charities)
@@ -113,11 +102,11 @@ fun ContractScreen(viewModel: ContractViewModel, modifier: Modifier = Modifier) 
 private fun GoalStep(
     value: String,
     onValue: (String) -> Unit,
-    failureRate: Double?,
-    suggestedDeposit: Int?,
-    onImportFailureRate: () -> Unit
+    rate: FailureRateResult?,
+    deposit: Int,
+    onApplySuggested: () -> Unit
 ) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Text("目标类型", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
@@ -139,32 +128,44 @@ private fun GoalStep(
         }
     }
 
-    // Mementide 联动：导入失败率作为建议押金参考（不强制）
-    GlassCard(Modifier.fillMaxWidth()) {
+    // 失败率：由本机最近 30 天的打卡数据算出，作为建议押金的参考
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
-            Text("参考 Mementide Plus（可选）", style = MaterialTheme.typography.titleMedium)
+            Text("参考你的打卡记录", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
-            Text(
-                "从 Mementide Plus 导入失败率，作为建议押金的参考。不导入也可继续。",
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (failureRate != null) {
-                Spacer(Modifier.height(8.dp))
+            val r = rate
+            val fr = r?.rate
+            if (fr == null) {
                 Text(
-                    "失败率 ${(failureRate * 100).toInt()}% → 建议押金 ${suggestedDeposit} 元（已预选）",
+                    "打卡数据还不够（不足一周），暂时无法估算失败率。继续创建也可以。",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                val sug = FailureRateRepository.suggestDeposit(fr)
+                Text(
+                    "最近 ${r.windowDays} 天：应打卡 ${r.expected.toInt()} 次，实际 ${r.actual} 次",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "自律失败率 ${(fr * 100).toInt()}% → 建议押金 $sug 元",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                Spacer(Modifier.height(10.dp))
+                ActionButton(
+                    onClick = onApplySuggested,
+                    text = if (deposit == sug) "已采用建议押金 $sug 元" else "采用建议押金 $sug 元",
+                    enabled = deposit != sug
+                )
             }
-            Spacer(Modifier.height(10.dp))
-            ActionButton(onClick = onImportFailureRate, text = "导入失败率")
         }
     }
 }
 
 @Composable
 private fun DepositStep(amount: Int, onAmount: (Int) -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Text("押金金额", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
@@ -181,7 +182,7 @@ private fun DepositStep(amount: Int, onAmount: (Int) -> Unit) {
 
 @Composable
 private fun CharityStep(charities: List<com.reverigma.mementideplus.data.model.Charity>) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Text("公益机构", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
@@ -196,7 +197,7 @@ private fun CharityStep(charities: List<com.reverigma.mementideplus.data.model.C
 
 @Composable
 private fun AgreeStep(agreed: Boolean, onAgreed: (Boolean) -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Text("《预授权捐款协议》", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
@@ -215,7 +216,7 @@ private fun AgreeStep(agreed: Boolean, onAgreed: (Boolean) -> Unit) {
 
 @Composable
 private fun DoneStep(contractId: String?) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("契约已创建", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))

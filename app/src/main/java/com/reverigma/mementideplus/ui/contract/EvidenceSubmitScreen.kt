@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.reverigma.mementideplus.ui.components.ActionButton
-import com.reverigma.mementideplus.ui.components.GlassCard
+import com.reverigma.mementideplus.ui.components.AppCard
 
 /**
  * 证据提交（P0 核心）：
@@ -59,7 +59,7 @@ fun EvidenceSubmitScreen(
         Text("提交今日证据", style = MaterialTheme.typography.headlineSmall)
 
         Spacer(Modifier.height(12.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
+        AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("今日验证码（请在视频中用手比出）", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(8.dp))
@@ -68,7 +68,7 @@ fun EvidenceSubmitScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
+        AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
                 Text("视频证据", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
@@ -85,7 +85,7 @@ fun EvidenceSubmitScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
+        AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
                 Text("位置（与首次同城 10km 内）", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
@@ -105,7 +105,7 @@ fun EvidenceSubmitScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
+        AppCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
                 Checkbox(checked = s.refOk, onCheckedChange = viewModel::setRefOk)
                 Text("参照物与首次一致（如矿泉水瓶同框）", style = MaterialTheme.typography.bodyMedium)

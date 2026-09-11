@@ -78,7 +78,7 @@ import androidx.compose.ui.unit.sp
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.DockClearance
-import com.reverigma.mementideplus.ui.components.GlassCard
+import com.reverigma.mementideplus.ui.components.AppCard
 import com.reverigma.mementideplus.ui.components.HabitIcon
 import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.ui.components.PosterDialog
@@ -377,7 +377,7 @@ private fun HabitCard(
         }
         lastDone = item.doneToday
     }
-    GlassCard(
+    AppCard(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { scaleX = scale; scaleY = scale }
