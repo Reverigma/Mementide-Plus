@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.History
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -488,27 +488,23 @@ private fun HabitCard(
                     }
                 }
             }
-            // 打卡控件：有进行中契约时勾选即契约打卡（与习惯一致），否则普通 Checkbox
-            if (activeContract != null) {
-                val c = activeContract
-                when (c.status) {
-                    CONTRACT_PENDING_CONFIRM -> ActionButton(
-                        onClick = onActivateContract,
-                        text = "确认开始契约",
-                        icon = null
-                    )
-                    CONTRACT_ACTIVE -> Checkbox(
-                        checked = item.doneToday,
-                        onCheckedChange = { onToggle() }
-                    )
-                    CONTRACT_COOLING -> { /* 冷静期：未开始，不显示打卡入口，可通过菜单取消 */ }
-                    else -> { /* 终态契约不进入 activeContract，兜底留空 */ }
-                }
-            } else {
-                Checkbox(
-                    checked = item.doneToday,
-                    onCheckedChange = { onToggle() }
+            // 打卡控件：等待二次确认时有按钮；其余状态不再放勾选框（整张卡片点击即打卡），
+            // 已打卡只显示一个不带框的对勾作为状态
+            if (activeContract?.status == CONTRACT_PENDING_CONFIRM) {
+                ActionButton(
+                    onClick = onActivateContract,
+                    text = "确认开始契约",
+                    icon = null
                 )
+            } else if (activeContract?.status != CONTRACT_COOLING) {
+                if (item.doneToday) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "今日已打卡",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
             if (showAdvanced) {
                 IconButton(onClick = onBackfill, modifier = Modifier.size(40.dp)) {

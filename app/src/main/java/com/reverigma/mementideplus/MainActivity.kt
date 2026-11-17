@@ -4,23 +4,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -83,7 +76,6 @@ class MainActivity : ComponentActivity() {
                 val evidenceVm: EvidenceViewModel = hiltViewModel()
                 var showAddHabit by remember { mutableStateOf(false) }
                 var showAddAnni by remember { mutableStateOf(false) }
-                var showFabMenu by remember { mutableStateOf(false) }
 
                 val lockEnabled by settingsVm.appLockEnabled.collectAsState()
                 val hasPin by settingsVm.hasPin.collectAsState()
@@ -182,7 +174,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize()) {
                         if (!isFlowRoute && selected != 2 && selected != 3) {
                             AppFab(
-                                onClick = { if (selected == 0) showFabMenu = true else showAddAnni = true },
+                                onClick = { if (selected == 0) showAddHabit = true else showAddAnni = true },
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .navigationBarsPadding()
@@ -206,39 +198,7 @@ class MainActivity : ComponentActivity() {
                             },
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
-                        // 今日页 FAB 双选项：添加习惯 / 发起契约
-                        if (showFabMenu) {
-                            val sheetState = rememberModalBottomSheetState()
-                            ModalBottomSheet(
-                                onDismissRequest = { showFabMenu = false },
-                                sheetState = sheetState
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                                    Text(
-                                        "添加习惯",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                showFabMenu = false
-                                                showAddHabit = true
-                                            }
-                                            .padding(vertical = 16.dp)
-                                    )
-                                    Text(
-                                        "发起契约",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                showFabMenu = false
-                                                navController.navigate("contract")
-                                            }
-                                            .padding(vertical = 16.dp)
-                                    )
-                                }
-                            }
-                        }
+                        // 今日页 FAB 直接新建习惯；契约通过习惯菜单「升级为契约」创建
                     }
                 }
 
