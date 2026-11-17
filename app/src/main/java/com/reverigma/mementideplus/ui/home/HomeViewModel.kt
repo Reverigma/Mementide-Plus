@@ -121,9 +121,25 @@ class HomeViewModel @Inject constructor(
         )
     }
 
-    // ---- 取消契约后的嘲讽：按历史撤回次数加码；冷静期 1 句，冷静期后 2 句 ----
-    private val _cancelTaunt = MutableStateFlow<String?>(null)
-    val cancelTaunt: StateFlow<String?> = _cancelTaunt
+    // ---- 嘲讽 Toast 通道：取消契约后、或试图直接删除契约习惯时使用 ----
+    private val _taunt = MutableStateFlow<String?>(null)
+    val taunt: StateFlow<String?> = _taunt
+
+    /** 契约还在时点删除 → 不删，只嘲讽；必须先去取消契约降回普通习惯 */
+    private fun deleteBlockedTaunt(status: String): String = when (status) {
+        CONTRACT_COOLING -> listOf(
+            "删得挺快。可惜它在冷静期——冷静期不是删除期。先取消契约，降回普通习惯，再删。",
+            "想绕过去？这个习惯正被契约钉着。冷静期内删除无效，先去取消。"
+        )
+        CONTRACT_PENDING_CONFIRM -> listOf(
+            "熬过 7 天，不能当没发生过。想删？先取消契约，把它降回普通习惯。",
+            "契约还在，删除键就装死。先取消，再删。"
+        )
+        else -> listOf(
+            "进行中的契约不吃删除这一套。要退出请走：取消契约 → 降回普通习惯 → 再删。",
+            "删不掉的。它现在是契约，不是习惯。先取消，再说。"
+        )
+    }.random()
 
     private fun coolingTaunt(times: Int): String {
         val pool = when {
@@ -179,7 +195,7 @@ class HomeViewModel @Inject constructor(
             if (ok) {
                 // 统计已包含刚取消的这一次，次数越多话越狠
                 val stats = contractRepo.cancelStats()
-                _cancelTaunt.value = if (wasCooling) {
+                _taunt.value = if (wasCooling) {
                     coolingTaunt(stats.inCooling)
                 } else {
                     afterCoolingTaunt(stats.afterCooling)
@@ -191,8 +207,8 @@ class HomeViewModel @Inject constructor(
     }
 
     /** Toast 一次性消费 */
-    fun consumeCancelTaunt() {
-        _cancelTaunt.value = null
+    fun consumeTaunt() {
+        _taunt.value = null
     }
 
     /** 进行中契约主动认输 → 立即判负捐款 */
@@ -319,8 +335,14 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** 删除习惯：若还挂着未结束的契约则拒绝（高级模式也不行），并嘲讽一句 */
     fun deleteHabit(habit: Habit) {
         viewModelScope.launch {
+            val active = contractRepo.activeForHabit(habit.id)
+            if (active != null) {
+                _taunt.value = deleteBlockedTaunt(active.status)
+                return@launch
+            }
             repo.deleteHabit(habit)
             refresh()
             HabitWidgetProvider.updateAll(appContext)

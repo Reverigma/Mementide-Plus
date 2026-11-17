@@ -122,12 +122,12 @@ fun HomeScreen(
     OnResumeRefresh(onResume = viewModel::refresh)
 
     // 取消/放弃契约成功后的嘲讽，一次性 Toast
-    val cancelTaunt by viewModel.cancelTaunt.collectAsState()
+    val taunt by viewModel.taunt.collectAsState()
     val context = LocalContext.current
-    LaunchedEffect(cancelTaunt) {
-        cancelTaunt?.let {
+    LaunchedEffect(taunt) {
+        taunt?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            viewModel.consumeCancelTaunt()
+            viewModel.consumeTaunt()
         }
     }
 
