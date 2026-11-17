@@ -45,23 +45,26 @@ class ContractRepository @Inject constructor(
 
     suspend fun update(contract: Contract) = dao.update(contract)
 
-    /** 二次确认：冷静期结束后用户主动"确认开始" → 激活（冻结押金） */
+    /** 二次确认：冷静期结束后用户主动"确认开始" → 激活（冻结押金）。仅允许待确认状态，防重复冻结。 */
     suspend fun activate(id: String): Boolean {
         val c = dao.getById(id) ?: return false
-        if (c.status != CONTRACT_PENDING_CONFIRM && c.status != CONTRACT_ACTIVE) return false
+        if (c.status != CONTRACT_PENDING_CONFIRM) return false
         val result = payment.hold(c.id, c.depositAmount)
         if (!result.ok) return false
         dao.update(c.copy(status = CONTRACT_ACTIVE, activatedAt = System.currentTimeMillis()))
         return true
     }
 
-    /** 冷静期内无理由取消 → 原路退回 */
+    /**
+     * 未激活前无理由取消 → 原路退回。
+     * 冷静期内取消、二次确认前放弃都走这里；放弃同样写入 verdictAt，保留在契约履历中。
+     */
     suspend fun cancel(id: String): Boolean {
         val c = dao.getById(id) ?: return false
-        if (c.status != CONTRACT_COOLING) return false
+        if (c.status != CONTRACT_COOLING && c.status != CONTRACT_PENDING_CONFIRM) return false
         val result = payment.release(c.id, c.depositAmount)
         if (!result.ok) return false
-        dao.update(c.copy(status = CONTRACT_CANCELLED))
+        dao.update(c.copy(status = CONTRACT_CANCELLED, verdictAt = System.currentTimeMillis()))
         return true
     }
 

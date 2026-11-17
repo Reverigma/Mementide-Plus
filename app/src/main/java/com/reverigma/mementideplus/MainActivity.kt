@@ -104,7 +104,9 @@ class MainActivity : ComponentActivity() {
                     val backStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = backStackEntry?.destination?.route
                     // 契约相关页面为全屏流程，隐藏 tab 覆盖层
-                    val isFlowRoute = currentRoute == "contract" ||
+                    // 注意：contract 路由注册为 "contract?habitId={habitId}&name={name}"，实际 route 带参数模板，
+                    // 必须用前缀匹配，否则等值判断永远不成立、全屏页会漏出 Dock 与 FAB。
+                    val isFlowRoute = currentRoute?.startsWith("contract") == true ||
                         currentRoute?.startsWith("evidence") == true
                     val selected = when (currentRoute) {
                         "anniversary" -> 1
@@ -154,11 +156,22 @@ class MainActivity : ComponentActivity() {
                         ) { entry ->
                             val hid = entry.arguments?.getString("habitId")
                             val nm = entry.arguments?.getString("name")
-                            ContractScreen(contractVm, Modifier.fillMaxSize(), initialHabitId = hid, initialName = nm)
+                            ContractScreen(
+                                contractVm,
+                                Modifier.fillMaxSize(),
+                                initialHabitId = hid,
+                                initialName = nm,
+                                onBack = { navController.popBackStack() }
+                            )
                         }
                         composable("evidence/{contractId}") { entry ->
                             val cid = entry.arguments?.getString("contractId").orEmpty()
-                            EvidenceSubmitScreen(cid, evidenceVm, Modifier.fillMaxSize())
+                            EvidenceSubmitScreen(
+                                cid,
+                                evidenceVm,
+                                Modifier.fillMaxSize(),
+                                onBack = { navController.popBackStack() }
+                            )
                         }
                         composable("settings") {
                             SettingsScreen(settingsVm, Modifier.fillMaxSize())

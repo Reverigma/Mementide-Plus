@@ -52,7 +52,8 @@ fun ContractScreen(
     viewModel: ContractViewModel,
     modifier: Modifier = Modifier,
     initialHabitId: String? = null,
-    initialName: String? = null
+    initialName: String? = null,
+    onBack: () -> Unit = {}
 ) {
     val d by viewModel.draft.collectAsState()
     val rate by viewModel.failureRate.collectAsState()
@@ -66,8 +67,17 @@ fun ContractScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(16.dp)
         ) {
-            TextButton(onClick = { if (d.step != ContractStep.GOAL) viewModel.prev() else viewModel.reset() }) {
-                Text(if (d.step != ContractStep.GOAL) "上一步" else "取消")
+            TextButton(
+                onClick = {
+                    if (d.step != ContractStep.GOAL) {
+                        viewModel.prev()
+                    } else {
+                        viewModel.reset()
+                        onBack()
+                    }
+                }
+            ) {
+                Text(if (d.step != ContractStep.GOAL) "上一步" else "返回")
             }
             Spacer(Modifier.weight(1f))
             Text("发起强制自律契约", style = MaterialTheme.typography.titleMedium)
@@ -106,6 +116,19 @@ fun ContractScreen(
                 } else {
                     ActionButton(onClick = viewModel::createContract, text = "同意并进入7天冷静期", enabled = d.agreed)
                 }
+            }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth().padding(20.dp)
+            ) {
+                ActionButton(
+                    onClick = {
+                        viewModel.reset()
+                        onBack()
+                    },
+                    text = "完成"
+                )
             }
         }
     }

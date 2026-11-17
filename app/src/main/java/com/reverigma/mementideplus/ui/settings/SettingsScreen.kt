@@ -113,8 +113,8 @@ fun SettingsScreen(
     }
 
     val context = LocalContext.current
-    // 本机是否留有更新下载的安装包（可直接分享）
-    val downloadedApk = remember { AppShare.downloadedApk(context) }
+    // 本机是否留有更新下载的安装包（可直接分享）。不使用 remember：下载完成后状态变化即重新探测
+    val downloadedApk = AppShare.downloadedApk(context)
     val scope = rememberCoroutineScope()
 
     fun scheduleReminder() {
