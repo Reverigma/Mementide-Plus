@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.History
@@ -74,6 +73,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -443,6 +443,8 @@ private fun HabitCard(
                 Text(
                     h.name,
                     style = MaterialTheme.typography.titleMedium,
+                    color = if (item.doneToday) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (item.doneToday) TextDecoration.LineThrough else null,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -488,23 +490,13 @@ private fun HabitCard(
                     }
                 }
             }
-            // 打卡控件：等待二次确认时有按钮；其余状态不再放勾选框（整张卡片点击即打卡），
-            // 已打卡只显示一个不带框的对勾作为状态
+            // 等待二次确认时才放按钮；其余状态右侧不再有任何勾选/对勾标记
             if (activeContract?.status == CONTRACT_PENDING_CONFIRM) {
                 ActionButton(
                     onClick = onActivateContract,
                     text = "确认开始契约",
                     icon = null
                 )
-            } else if (activeContract?.status != CONTRACT_COOLING) {
-                if (item.doneToday) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = "今日已打卡",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
             }
             if (showAdvanced) {
                 IconButton(onClick = onBackfill, modifier = Modifier.size(40.dp)) {
