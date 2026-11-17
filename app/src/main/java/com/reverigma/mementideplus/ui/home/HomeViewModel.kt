@@ -121,6 +121,26 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    // ---- 取消契约后的嘲讽：冷静期一句，冷静期后两句；随机取，避免被背下来 ----
+    private val _cancelTaunt = MutableStateFlow<String?>(null)
+    val cancelTaunt: StateFlow<String?> = _cancelTaunt
+
+    private val coolingTaunts = listOf(
+        "这就反悔了？押金一分没动，你也没损失——只是又少了一次。",
+        "7 天都没扛过，下次别写「每天」，写「偶尔」吧。",
+        "冷静期是让你想清楚，不是让你跑得更快。",
+        "契约还没开始，你已经赢了一局——赢在撤得够快。",
+        "行，撤得很及时，和以往一样。"
+    )
+
+    private val pendingTaunts = listOf(
+        "熬过了 7 天，然后在按下开始键之前逃了。\n你不是没时间，你只是不想被自己盯着。",
+        "七天的冷静期，冷静地得出了「算了」。\n犹豫本身就是答案，只是你不爱听。",
+        "你把最难的等待做完了，然后放弃了。\n效率很高，方向反了。",
+        "钱一分没少，脸丢了一点。\n没关系，这里只有你自己知道。",
+        "第二次机会是你自己讨来的，又亲手退了。\n下次别问「我行不行」，你已经答过了。"
+    )
+
     // ---- 契约操作：委托 contractRepo/evidenceRepo，完成后刷新 + 刷 widget ----
 
     /** 二次确认：冷静期结束后用户主动"确认开始" → 激活（冻结押金） */
@@ -132,13 +152,21 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** 冷静期内无理由取消 / 待二次确认时放弃 → 退回押金 */
-    fun cancelContract(id: String) {
+    /** 冷静期内取消 / 待二次确认时放弃 → 退回押金，成功后给一句（或两句）嘲讽 */
+    fun cancelContract(id: String, wasCooling: Boolean) {
         viewModelScope.launch {
-            contractRepo.cancel(id)
+            val ok = contractRepo.cancel(id)
+            if (ok) {
+                _cancelTaunt.value = if (wasCooling) coolingTaunts.random() else pendingTaunts.random()
+            }
             refresh()
             HabitWidgetProvider.updateAll(appContext)
         }
+    }
+
+    /** Toast 一次性消费 */
+    fun consumeCancelTaunt() {
+        _cancelTaunt.value = null
     }
 
     /** 进行中契约主动认输 → 立即判负捐款 */

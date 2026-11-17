@@ -1,5 +1,6 @@
 package com.reverigma.mementideplus.ui.home
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -120,6 +121,16 @@ fun HomeScreen(
     // 回前台/跨天时按最新日期刷新（今天/周一起点变化）
     OnResumeRefresh(onResume = viewModel::refresh)
 
+    // 取消/放弃契约成功后的嘲讽，一次性 Toast
+    val cancelTaunt by viewModel.cancelTaunt.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(cancelTaunt) {
+        cancelTaunt?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.consumeCancelTaunt()
+        }
+    }
+
     // 列表：标题在内容流内（不占额外区域、不遮挡），底部给悬浮 Dock 留出可视空间
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -170,7 +181,13 @@ fun HomeScreen(
                         onMoveUp = { viewModel.moveHabitUp(item.habit) },
                         onMoveDown = { viewModel.moveHabitDown(item.habit) },
                         onActivateContract = { viewModel.activateContract(item.activeContract?.id.orEmpty()) },
-                        onCancelContract = { viewModel.cancelContract(item.activeContract?.id.orEmpty()) },
+                        onCancelContract = {
+                            val c = item.activeContract
+                            viewModel.cancelContract(
+                                id = c?.id.orEmpty(),
+                                wasCooling = c?.status == CONTRACT_COOLING
+                            )
+                        },
                         onSurrenderContract = { viewModel.surrenderContract(item.activeContract?.id.orEmpty()) },
                         onSubmitEvidence = { item.activeContract?.let { onSubmitEvidence(it.id) } },
                         onStartContractForHabit = { onStartContractForHabit(item.habit.id, item.habit.name) }
