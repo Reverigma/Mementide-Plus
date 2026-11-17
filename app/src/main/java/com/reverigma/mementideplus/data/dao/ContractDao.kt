@@ -17,12 +17,26 @@ interface ContractDao {
     @Query("SELECT * FROM contracts WHERE id = :id")
     suspend fun getById(id: String): Contract?
 
+    /** 该习惯当前的非终态契约（cooling/pending/active 最多一个，约束保证唯一） */
+    @Query("SELECT * FROM contracts WHERE linkedHabitId = :habitId AND status IN ('cooling','pending','active') LIMIT 1")
+    suspend fun activeForHabit(habitId: String): Contract?
+
+    /** 该习惯的已结束契约（success/failed/cancelled），按判定时间倒序 */
+    @Query("SELECT * FROM contracts WHERE linkedHabitId = :habitId AND status IN ('success','failed','cancelled') ORDER BY verdictAt DESC")
+    suspend fun historyForHabit(habitId: String): List<Contract>
+
     @Insert
     suspend fun insert(contract: Contract)
+
+    @Insert
+    suspend fun insertAll(list: List<Contract>)
 
     @Update
     suspend fun update(contract: Contract)
 
     @Query("SELECT * FROM contracts ORDER BY createdAt DESC")
     suspend fun getAll(): List<Contract>
+
+    @Query("DELETE FROM contracts")
+    suspend fun deleteAll()
 }

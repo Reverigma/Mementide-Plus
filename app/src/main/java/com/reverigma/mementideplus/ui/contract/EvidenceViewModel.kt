@@ -4,36 +4,32 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.reverigma.mementideplus.data.model.EvidenceRecord
 import com.reverigma.mementideplus.data.repo.EvidenceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 
-/** 证据提交状态 */
+/** 契约打卡状态 */
 data class EvidenceUiState(
     val contractId: String = "",
-    val todayCode: String = "",
-    val videoPath: String = "",
-    val videoHash: String = "",
-    val gpsLat: Double = 0.0,
-    val gpsLng: Double = 0.0,
-    val refOk: Boolean = true,
+    val photoPath: String = "",       // 可选图片本地路径
+    val note: String = "",            // 可选文字备注
+    val submittedToday: Boolean = false,  // 今日是否已打卡
     val submitting: Boolean = false,
-    val lastResult: EvidenceRecord? = null,
     val message: String = ""
 )
 
 /**
- * 证据上传（P0 核心）：
- * 当日验证码 → 选择视频（本地留档）→ 计算 SHA-256 → 取 GPS → 提交（防作弊校验）。
+ * 契约打卡（原「证据提交」简化版）：
+ * 可选一张图片 + 一段文字，也可什么都不附直接打卡。每日唯一。
  */
 @HiltViewModel
 class EvidenceViewModel @Inject constructor(
@@ -48,20 +44,26 @@ class EvidenceViewModel @Inject constructor(
         if (_state.value.contractId == contractId) return
         _state.value = EvidenceUiState(contractId = contractId)
         viewModelScope.launch {
-            val code = repo.todayCode(contractId)
-            _state.value = _state.value.copy(todayCode = code)
+            val today = com.reverigma.mementideplus.util.DateUtils.todayStr()
+            val done = repo.records(contractId).first().any { it.date == today }
+            _state.value = _state.value.copy(submittedToday = done)
         }
     }
 
-    fun setRefOk(ok: Boolean) { _state.value = _state.value.copy(refOk = ok) }
+    fun setNote(n: String) { _state.value = _state.value.copy(note = n) }
 
-    /** 把选中的视频复制到应用私有目录（原视频留本地，不入库路径以外的内容） */
-    fun onVideoPicked(uri: Uri) {
+    /** 把选中的图片复制到应用私有目录 */
+    fun onPhotoPicked(uri: Uri) {
         viewModelScope.launch {
             val f = withContext(Dispatchers.IO) {
                 try {
                     val dir = File(appContext.filesDir, "evidence").apply { mkdirs() }
-                    val out = File(dir, "${UUID.randomUUID()}.mp4")
+                    val ext = when (appContext.contentResolver.getType(uri)) {
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        else -> "jpg"
+                    }
+                    val out = File(dir, "${UUID.randomUUID()}.$ext")
                     appContext.contentResolver.openInputStream(uri)?.use { input ->
                         out.outputStream().use { output -> input.copyTo(output) }
                     }
@@ -69,28 +71,25 @@ class EvidenceViewModel @Inject constructor(
                 } catch (_: Exception) { null }
             }
             if (f != null) {
-                val hash = com.reverigma.mementideplus.util.EvidenceUtils.sha256(f)
-                _state.value = _state.value.copy(videoPath = f.absolutePath, videoHash = hash)
+                _state.value = _state.value.copy(photoPath = f.absolutePath)
             } else {
-                _state.value = _state.value.copy(message = "视频读取失败")
+                _state.value = _state.value.copy(message = "图片读取失败")
             }
         }
     }
 
-    /** 设置 GPS（由界面读取后传入；未取到用 0,0） */
-    fun setGps(lat: Double, lng: Double) { _state.value = _state.value.copy(gpsLat = lat, gpsLng = lng) }
+    fun clearPhoto() { _state.value = _state.value.copy(photoPath = "") }
 
     fun submit() {
         val s = _state.value
         if (s.submitting) return
         _state.value = s.copy(submitting = true, message = "")
         viewModelScope.launch {
-            val file = s.videoPath.takeIf { it.isNotBlank() }?.let { File(it) }
-            val rec = repo.submit(s.contractId, file, s.gpsLat, s.gpsLng, s.todayCode, s.refOk)
+            repo.submit(s.contractId, s.photoPath, s.note)
             _state.value = _state.value.copy(
                 submitting = false,
-                lastResult = rec,
-                message = if (rec.valid) "提交成功（有效）" else "本次作废：${rec.voidReason}"
+                submittedToday = true,
+                message = "今日已打卡"
             )
         }
     }

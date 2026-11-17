@@ -2,83 +2,73 @@ package com.reverigma.mementideplus.data.repo
 
 import com.reverigma.mementideplus.data.dao.ContractDao
 import com.reverigma.mementideplus.data.dao.EvidenceDao
+import com.reverigma.mementideplus.data.dao.HabitRecordDao
 import com.reverigma.mementideplus.data.model.EvidenceRecord
-import com.reverigma.mementideplus.data.model.RULE_GPS_TOLERANCE_METERS
+import com.reverigma.mementideplus.data.model.HabitRecord
 import com.reverigma.mementideplus.util.DateUtils
-import com.reverigma.mementideplus.util.EvidenceUtils
 import kotlinx.coroutines.flow.Flow
-import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 证据上传（本地）：
- * - 生成当日 4 位验证码
- * - 计算视频 SHA-256（原视频留本地，只存哈希+时间戳+GPS）
- * - 防作弊校验：GPS 与首次参照点距离 >10km → 该次作废；参照物不一致 → 作废
- * - 作废计数回写契约
+ * 契约打卡（原「证据提交」简化版）：
+ * - 每次打卡可附一张图片 / 一段文字，也可什么都不附。
+ * - 不再有验证码/视频/GPS/参照物/作废逻辑——所有打卡天然有效。
+ * - 每日唯一：同一天重复提交覆盖（更新图片/文字/时间）。
+ * - 若契约关联了习惯（linkedHabitId 非空），打卡同时给该习惯写入今日记录，
+ *   让习惯的连续天数/本周次数在契约期间照常增长。
  */
 @Singleton
 class EvidenceRepository @Inject constructor(
     private val evidenceDao: EvidenceDao,
-    private val contractDao: ContractDao
+    private val contractDao: ContractDao,
+    private val habitRecordDao: HabitRecordDao
 ) {
     fun records(contractId: String): Flow<List<EvidenceRecord>> = evidenceDao.observeByContract(contractId)
 
-    suspend fun todayCode(contractId: String): String = EvidenceUtils.dailyCode(contractId, DateUtils.todayStr())
-
     /**
-     * 提交一次证据。
-     * @param videoFile 本地视频（可空=仅占位提交）
-     * @param lat/lng 当前 GPS（0,0 表示未取到）
-     * @param refOk 参照物是否与首次一致（由用户勾选/后续图像比对）
-     * @return 提交结果（含是否有效、作废原因）
+     * 提交一次打卡。
+     * @param photoPath 可选图片本地路径（空=无图）
+     * @param note 可选文字备注（空=无字）
+     * @return 写入的记录
      */
     suspend fun submit(
         contractId: String,
-        videoFile: File?,
-        lat: Double,
-        lng: Double,
-        code: String,
-        refOk: Boolean = true
+        photoPath: String = "",
+        note: String = ""
     ): EvidenceRecord {
         val contract = contractDao.getById(contractId)
         val today = DateUtils.todayStr()
         val now = System.currentTimeMillis()
 
-        var voidReason = ""
-        if (!refOk) voidReason = "参照物与首次不一致"
-        // GPS 校验（首次作为参照点）
-        if (voidReason.isEmpty() && contract != null && contract.refLat != 0.0 && lat != 0.0) {
-            val dist = EvidenceUtils.distanceMeters(contract.refLat, contract.refLng, lat, lng)
-            if (dist > RULE_GPS_TOLERANCE_METERS) voidReason = "GPS 与首次相距 ${(dist / 1000).toInt()}km（>10km）"
+        // 每日唯一：已有今日记录则覆盖，否则新建
+        val existing = evidenceDao.getByDate(contractId, today)
+        val record = if (existing != null) {
+            existing.copy(photoPath = photoPath, note = note, submittedAt = now, valid = true)
+        } else {
+            EvidenceRecord(
+                id = UUID.randomUUID().toString(),
+                contractId = contractId,
+                date = today,
+                submittedAt = now,
+                photoPath = photoPath,
+                note = note,
+                valid = true
+            )
         }
-
-        val hash = videoFile?.let { EvidenceUtils.sha256(it) }.orEmpty()
-        val record = EvidenceRecord(
-            id = UUID.randomUUID().toString(),
-            contractId = contractId,
-            date = today,
-            submittedAt = now,
-            code = code,
-            videoPath = videoFile?.absolutePath.orEmpty(),
-            videoHash = hash,
-            gpsLat = lat,
-            gpsLng = lng,
-            refOk = refOk,
-            valid = voidReason.isEmpty(),
-            voidReason = voidReason
-        )
         evidenceDao.upsert(record)
 
-        // 首次提交：把当前 GPS/参照物设为参照点
-        if (contract != null && contract.refLat == 0.0 && lat != 0.0) {
-            contractDao.update(contract.copy(refLat = lat, refLng = lng, refNote = "默认参照物"))
-        }
-        // 作废计数回写
-        if (voidReason.isNotEmpty() && contract != null) {
-            contractDao.update(contract.copy(voidCount = contract.voidCount + 1))
+        // 关联习惯自动打卡：契约提交即给关联习惯写今日 done 记录
+        if (contract != null && contract.linkedHabitId.isNotBlank()) {
+            habitRecordDao.upsert(
+                HabitRecord(
+                    habitId = contract.linkedHabitId,
+                    date = today,
+                    done = true,
+                    timestamp = now
+                )
+            )
         }
         return record
     }

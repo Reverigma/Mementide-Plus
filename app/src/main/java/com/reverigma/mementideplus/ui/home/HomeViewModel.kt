@@ -3,8 +3,17 @@ package com.reverigma.mementideplus.ui.home
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
+import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
+import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
+import com.reverigma.mementideplus.data.model.CONTRACT_FAILED
+import com.reverigma.mementideplus.data.model.CONTRACT_PENDING_CONFIRM
+import com.reverigma.mementideplus.data.model.CONTRACT_SUCCESS
+import com.reverigma.mementideplus.data.model.Contract
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.model.HabitRecord
+import com.reverigma.mementideplus.data.repo.ContractRepository
+import com.reverigma.mementideplus.data.repo.EvidenceRepository
 import com.reverigma.mementideplus.data.repo.HabitRepository
 import com.reverigma.mementideplus.data.settings.AppSettings
 import com.reverigma.mementideplus.util.DateUtils
@@ -21,12 +30,21 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 
+/** 非终态：还在进行中（冷静期/待确认/激活），一个习惯最多一个 */
+private val ACTIVE_CONTRACT_STATUSES = setOf(CONTRACT_COOLING, CONTRACT_PENDING_CONFIRM, CONTRACT_ACTIVE)
+/** 终态：已结束（成功/失败/取消），作为履历 */
+private val TERMINAL_CONTRACT_STATUSES = setOf(CONTRACT_SUCCESS, CONTRACT_FAILED, CONTRACT_CANCELLED)
+
 data class HabitItem(
     val habit: Habit,
     val doneToday: Boolean,
     val streak: Int,
     val totalDone: Int = 0,
-    val thisWeekDone: Int = 0
+    val thisWeekDone: Int = 0,
+    /** 该习惯当前的非终态契约（最多一个，null=无进行中契约） */
+    val activeContract: Contract? = null,
+    /** 该习惯的已结束契约履历（按 verdictAt 倒序，可为空） */
+    val contractHistory: List<Contract> = emptyList()
 )
 
 data class HomeUiState(
@@ -40,6 +58,8 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val repo: HabitRepository,
+    private val contractRepo: ContractRepository,
+    private val evidenceRepo: EvidenceRepository,
     private val appSettings: AppSettings
 ) : ViewModel() {
 
@@ -47,15 +67,17 @@ class HomeViewModel @Inject constructor(
     private val refreshTick = MutableStateFlow(0L)
 
     /**
-     * 响应式聚合：习惯表 + 全部打卡记录（一次查询，消除逐习惯 N+1）。
-     * 数据变更（打卡/补录/编辑/删除）由 Room Flow 自动推送；跨天由 refreshTick 强制重算。
+     * 响应式聚合：习惯表 + 全部打卡记录 + 全部契约（一次查询，消除逐习惯 N+1）。
+     * 数据变更由 Room Flow 自动推送；跨天由 refreshTick 强制重算。
+     * 契约按 linkedHabitId 分桶到对应习惯卡片（非终态→activeContract，终态→contractHistory）。
      */
     val uiState: StateFlow<HomeUiState> = combine(
         repo.habits(),
         repo.allRecords(),
+        contractRepo.contracts(),
         refreshTick
-    ) { habits, records, _ ->
-        buildUiState(habits, records)
+    ) { habits, records, contracts, _ ->
+        buildUiState(habits, records, contracts)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     /** 高级模式：卡片显示补录/编辑/删除按钮。 */
@@ -64,26 +86,31 @@ class HomeViewModel @Inject constructor(
     /** 点击卡片 emoji 弹出海报预览。 */
     val posterTap: StateFlow<Boolean> = appSettings.posterTap
 
-    /** 回前台 / 切页 / 跨天时调用，强制按当前日期重算 */
+    /** 回前台 / 切页 / 跨天时调用，强制按当前日期重算，并推进契约判定 */
     fun refresh() {
         refreshTick.value++
+        viewModelScope.launch { contractRepo.refresh() }
     }
 
-    private fun buildUiState(habits: List<Habit>, records: List<HabitRecord>): HomeUiState {
+    private fun buildUiState(habits: List<Habit>, records: List<HabitRecord>, contracts: List<Contract>): HomeUiState {
         val today = DateUtils.todayStr()
         val mon = DateUtils.thisWeekMonday(today)
         val doneByHabit = records
             .filter { it.done }
             .groupBy { it.habitId }
             .mapValues { (_, rs) -> rs.map { it.date }.toSet() }
+        val contractsByHabit = contracts.filter { it.linkedHabitId.isNotBlank() }.groupBy { it.linkedHabitId }
         val items = habits.map { h ->
             val doneDates = doneByHabit[h.id] ?: emptySet()
+            val cs = contractsByHabit[h.id] ?: emptyList()
             HabitItem(
                 habit = h,
                 doneToday = today in doneDates,
                 streak = DateUtils.currentStreak(doneDates, today),
                 totalDone = doneDates.size,
-                thisWeekDone = doneDates.count { it >= mon }
+                thisWeekDone = doneDates.count { it >= mon },
+                activeContract = cs.firstOrNull { it.status in ACTIVE_CONTRACT_STATUSES },
+                contractHistory = cs.filter { it.status in TERMINAL_CONTRACT_STATUSES }
             )
         }
         return HomeUiState(
@@ -92,6 +119,44 @@ class HomeViewModel @Inject constructor(
             doneCount = items.count { it.doneToday },
             total = items.size
         )
+    }
+
+    // ---- 契约操作：委托 contractRepo/evidenceRepo，完成后刷新 + 刷 widget ----
+
+    /** 二次确认：冷静期结束后用户主动"确认开始" → 激活（冻结押金） */
+    fun activateContract(id: String) {
+        viewModelScope.launch {
+            contractRepo.activate(id)
+            refresh()
+            HabitWidgetProvider.updateAll(appContext)
+        }
+    }
+
+    /** 冷静期内无理由取消 / 待二次确认时放弃 → 退回押金 */
+    fun cancelContract(id: String) {
+        viewModelScope.launch {
+            contractRepo.cancel(id)
+            refresh()
+            HabitWidgetProvider.updateAll(appContext)
+        }
+    }
+
+    /** 进行中契约主动认输 → 立即判负捐款 */
+    fun surrenderContract(id: String) {
+        viewModelScope.launch {
+            contractRepo.surrender(id)
+            refresh()
+            HabitWidgetProvider.updateAll(appContext)
+        }
+    }
+
+    /** 契约今日打卡：图+文+或空；同时给关联习惯写打卡记录，刷新 widget */
+    fun submitContractCheckin(contractId: String, photoPath: String, note: String) {
+        viewModelScope.launch {
+            evidenceRepo.submit(contractId, photoPath, note)
+            refresh()
+            HabitWidgetProvider.updateAll(appContext)
+        }
     }
 
     fun toggleToday(habit: Habit) {

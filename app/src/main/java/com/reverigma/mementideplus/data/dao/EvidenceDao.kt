@@ -16,9 +16,22 @@ interface EvidenceDao {
     @Query("SELECT * FROM evidence_records WHERE contractId = :contractId ORDER BY date ASC")
     suspend fun getByContract(contractId: String): List<EvidenceRecord>
 
+    /** 取某契约某天的记录（用于每日唯一：同日重复提交覆盖） */
+    @Query("SELECT * FROM evidence_records WHERE contractId = :contractId AND date = :date LIMIT 1")
+    suspend fun getByDate(contractId: String, date: String): EvidenceRecord?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(record: EvidenceRecord)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(list: List<EvidenceRecord>)
+
+    @Query("SELECT * FROM evidence_records")
+    suspend fun getAll(): List<EvidenceRecord>
+
     @Query("DELETE FROM evidence_records WHERE contractId = :contractId")
     suspend fun deleteByContract(contractId: String)
+
+    @Query("DELETE FROM evidence_records")
+    suspend fun deleteAll()
 }

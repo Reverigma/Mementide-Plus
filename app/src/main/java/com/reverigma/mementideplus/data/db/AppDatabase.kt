@@ -17,7 +17,7 @@ import com.reverigma.mementideplus.data.model.EvidenceRecord
 
 @Database(
     entities = [Habit::class, HabitRecord::class, Anniversary::class, Contract::class, EvidenceRecord::class],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -111,6 +111,59 @@ abstract class AppDatabase : RoomDatabase() {
                 """.trimIndent()
                 db.execSQL("UPDATE habits SET colorInt = $remap")
                 db.execSQL("UPDATE anniversaries SET colorInt = $remap")
+            }
+        }
+
+        /**
+         * v9 -> v10：契约简化为「习惯的限时强化模式」。
+         * - contracts 新增 name / linkedHabitId / minWeeklySubmits
+         * - evidence_records 简化：删除 code/videoPath/videoHash/gpsLat/gpsLng/refOk/voidReason，
+         *   新增 photoPath/note
+         * Room 要求迁移后表结构与实体逐字段一致（含无 SQL DEFAULT），SQLite 不能 DROP COLUMN，
+         * 故两张表都走「建新表 → 拷贝 → 删旧表 → 改名」的标准重建流程。
+         * 建表列定义与实体字段一一对应（String=TEXT, Int/Long=INTEGER, Double=REAL, Boolean=INTEGER，均 NOT NULL）。
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // ---- contracts：旧18列 + 新3列 ----
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contracts_new` (" +
+                        "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `linkedHabitId` TEXT NOT NULL, " +
+                        "`minWeeklySubmits` INTEGER NOT NULL, `periodDays` INTEGER NOT NULL, " +
+                        "`depositAmount` INTEGER NOT NULL, `charityIds` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `coolEndAt` INTEGER NOT NULL, `activatedAt` INTEGER NOT NULL, " +
+                        "`decidedCharityId` TEXT NOT NULL, `goalType` TEXT NOT NULL, `goalValue` TEXT NOT NULL, " +
+                        "`refLat` REAL NOT NULL, `refLng` REAL NOT NULL, `refNote` TEXT NOT NULL, " +
+                        "`voidCount` INTEGER NOT NULL, `missedWeeks` INTEGER NOT NULL, `verdictAt` INTEGER NOT NULL, " +
+                        "`preWarned` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "INSERT INTO `contracts_new` " +
+                        "(`id`, `name`, `linkedHabitId`, `minWeeklySubmits`, `periodDays`, `depositAmount`, " +
+                        "`charityIds`, `status`, `createdAt`, `coolEndAt`, `activatedAt`, `decidedCharityId`, " +
+                        "`goalType`, `goalValue`, `refLat`, `refLng`, `refNote`, `voidCount`, `missedWeeks`, " +
+                        "`verdictAt`, `preWarned`) " +
+                        "SELECT `id`, '', '', 3, `periodDays`, `depositAmount`, `charityIds`, `status`, `createdAt`, " +
+                        "`coolEndAt`, `activatedAt`, `decidedCharityId`, `goalType`, `goalValue`, `refLat`, `refLng`, " +
+                        "`refNote`, `voidCount`, `missedWeeks`, `verdictAt`, `preWarned` FROM `contracts`"
+                )
+                db.execSQL("DROP TABLE `contracts`")
+                db.execSQL("ALTER TABLE `contracts_new` RENAME TO `contracts`")
+
+                // ---- evidence_records：删7列、加2列，重建为实体期望的7列 ----
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `evidence_records_new` (" +
+                        "`id` TEXT NOT NULL, `contractId` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                        "`submittedAt` INTEGER NOT NULL, `photoPath` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+                        "`valid` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "INSERT INTO `evidence_records_new` " +
+                        "(`id`, `contractId`, `date`, `submittedAt`, `photoPath`, `note`, `valid`) " +
+                        "SELECT `id`, `contractId`, `date`, `submittedAt`, '', '', `valid` FROM `evidence_records`"
+                )
+                db.execSQL("DROP TABLE `evidence_records`")
+                db.execSQL("ALTER TABLE `evidence_records_new` RENAME TO `evidence_records`")
             }
         }
     }

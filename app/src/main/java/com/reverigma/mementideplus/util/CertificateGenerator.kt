@@ -22,7 +22,7 @@ object CertificateGenerator {
             |捐款日期：$date
             |捐款金额：¥${contract.depositAmount}
             |受赠机构：${charityName(decidedCharityId)}
-            |契约目标：${contract.goalValue} kg 减重 / ${contract.periodDays} 天
+            |契约名称：${contract.name.ifBlank { "自律契约" }} / ${contract.periodDays} 天
             |
             |本捐款因未达成上述自律契约，由「强制自律」平台依《预授权捐款协议》
             |自动划转至上述公益机构。划转不可撤销、不可退款。

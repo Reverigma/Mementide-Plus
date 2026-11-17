@@ -4,6 +4,7 @@ import com.reverigma.mementideplus.data.dao.ContractDao
 import com.reverigma.mementideplus.data.dao.EvidenceDao
 import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
 import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
+import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
 import com.reverigma.mementideplus.data.model.CONTRACT_FAILED
 import com.reverigma.mementideplus.data.model.CONTRACT_PENDING_CONFIRM
 import com.reverigma.mementideplus.data.model.CONTRACT_SUCCESS
@@ -16,8 +17,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 强制自律契约仓储：创建/冷静期/二次确认/判定执行。
- * 判定由 [ContractEngine]（纯规则）驱动；执行走 [PaymentGateway]（本地桩）。
+ * 强制自律契约仓储：创建/冷静期/二次确认/判定执行/认输。
+ * 判定由 [ContractEngine]（纯规则）驱动；执行走 [PaymentGateway]（本地桩，待接入真实支付）。
  */
 @Singleton
 class ContractRepository @Inject constructor(
@@ -28,29 +29,66 @@ class ContractRepository @Inject constructor(
 ) {
     fun contracts(): Flow<List<Contract>> = dao.observeAll()
 
-    suspend fun create(contract: Contract) = dao.insert(contract)
+    /**
+     * 创建契约。约束：一个习惯同时最多一个非终态契约（cooling/pending/active）。
+     * 若该习惯已有非终态契约则拒绝（返回 false）。
+     */
+    suspend fun create(contract: Contract): Boolean {
+        if (contract.linkedHabitId.isBlank()) return false
+        if (dao.activeForHabit(contract.linkedHabitId) != null) return false
+        dao.insert(contract)
+        return true
+    }
+
+    /** 该习惯的已结束契约履历（success/failed/cancelled） */
+    suspend fun historyForHabit(habitId: String): List<Contract> = dao.historyForHabit(habitId)
 
     suspend fun update(contract: Contract) = dao.update(contract)
 
     /** 二次确认：冷静期结束后用户主动"确认开始" → 激活（冻结押金） */
-    suspend fun activate(id: String) {
-        val c = dao.getById(id) ?: return
-        if (c.status != CONTRACT_PENDING_CONFIRM && c.status != CONTRACT_ACTIVE) return
-        payment.hold(c.id, c.depositAmount)
+    suspend fun activate(id: String): Boolean {
+        val c = dao.getById(id) ?: return false
+        if (c.status != CONTRACT_PENDING_CONFIRM && c.status != CONTRACT_ACTIVE) return false
+        val result = payment.hold(c.id, c.depositAmount)
+        if (!result.ok) return false
         dao.update(c.copy(status = CONTRACT_ACTIVE, activatedAt = System.currentTimeMillis()))
+        return true
     }
 
     /** 冷静期内无理由取消 → 原路退回 */
-    suspend fun cancel(id: String) {
-        val c = dao.getById(id) ?: return
-        if (c.status != "cooling") return
-        payment.release(c.id, c.depositAmount)
+    suspend fun cancel(id: String): Boolean {
+        val c = dao.getById(id) ?: return false
+        if (c.status != CONTRACT_COOLING) return false
+        val result = payment.release(c.id, c.depositAmount)
+        if (!result.ok) return false
         dao.update(c.copy(status = CONTRACT_CANCELLED))
+        return true
+    }
+
+    /**
+     * 进行中契约主动认输 → 立即判负并捐款。
+     * 比被动等引擎判负更体面，也防止用户为逃避捐款而卸载 App。
+     */
+    suspend fun surrender(id: String): Boolean {
+        val c = dao.getById(id) ?: return false
+        if (c.status != CONTRACT_ACTIVE) return false
+        val now = System.currentTimeMillis()
+        val picked = c.charityIds.split(",").filter { it.isNotBlank() }.randomOrNull().orEmpty()
+        val result = payment.donate(c.id, c.depositAmount, picked)
+        if (!result.ok) return false
+        dao.update(
+            c.copy(
+                status = CONTRACT_FAILED,
+                decidedCharityId = picked,
+                verdictAt = now
+            )
+        )
+        return true
     }
 
     /**
      * 刷新所有契约：推进状态 + 到判定点则执行（退回/捐款）。
-     * 在 App 打开/进入契约页时调用（离线无后台定时任务）。
+     * 在 App 打开/进入契约页时调用。
      */
     suspend fun refresh(now: Long = System.currentTimeMillis()) {
         dao.getAll().forEach { original ->
@@ -58,7 +96,7 @@ class ContractRepository @Inject constructor(
             val records = evidenceDao.getByContract(c.id)
             val j = ContractEngine.judge(c, records, now)
 
-            // 失败前3天强提醒（PRD）——先算，最后统一写回，避免被后续状态更新覆盖
+            // 失败前3天强提醒——先算，最后统一写回，避免被后续状态更新覆盖
             if (c.status == CONTRACT_ACTIVE && !c.preWarned) {
                 val left = ContractEngine.daysLeft(c, now)
                 if (left in 0..3) {
@@ -71,17 +109,15 @@ class ContractRepository @Inject constructor(
             c = when {
                 j.newStatus == CONTRACT_SUCCESS && j.newStatus != c.status -> {
                     payment.release(c.id, c.depositAmount)
-                    c.copy(status = CONTRACT_SUCCESS, verdictAt = now, voidCount = j.voidCount, missedWeeks = j.missedWeeks)
+                    c.copy(status = CONTRACT_SUCCESS, verdictAt = now, missedWeeks = j.missedWeeks)
                 }
                 j.newStatus == CONTRACT_FAILED && j.newStatus != c.status -> {
-                    // 失败：从随机抽的2个公益机构中再随机选1个执行捐款
                     val picked = c.charityIds.split(",").filter { it.isNotBlank() }.randomOrNull().orEmpty()
                     payment.donate(c.id, c.depositAmount, picked)
                     c.copy(
                         status = CONTRACT_FAILED,
                         decidedCharityId = picked,
                         verdictAt = now,
-                        voidCount = j.voidCount,
                         missedWeeks = j.missedWeeks
                     )
                 }

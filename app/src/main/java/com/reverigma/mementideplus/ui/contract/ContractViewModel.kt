@@ -1,19 +1,24 @@
 package com.reverigma.mementideplus.ui.contract
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverigma.mementideplus.data.model.CHARITY_POOL
 import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
 import com.reverigma.mementideplus.data.model.Charity
 import com.reverigma.mementideplus.data.model.Contract
-import com.reverigma.mementideplus.data.model.DEPOSIT_OPTIONS
-import com.reverigma.mementideplus.data.model.GOAL_TYPE_WEIGHT
+import com.reverigma.mementideplus.data.model.DEFAULT_MIN_WEEKLY_SUBMITS
+import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.repo.ContractRepository
 import com.reverigma.mementideplus.data.repo.FailureRateRepository
 import com.reverigma.mementideplus.data.repo.FailureRateResult
+import com.reverigma.mementideplus.data.repo.HabitRepository
+import com.reverigma.mementideplus.widget.HabitWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
@@ -25,20 +30,24 @@ enum class ContractStep {
 
 data class ContractDraft(
     val step: ContractStep = ContractStep.GOAL,
-    val goalValue: String = "",
+    val name: String = "",                     // 用户自定义契约名称（mode b 下预填且锁定）
+    val linkedHabitId: String = "",            // mode b 注入的已有习惯 id（空=mode a，需创建新习惯）
+    val nameLocked: Boolean = false,           // mode b 时名称只读
+    val minWeeklySubmits: Int = DEFAULT_MIN_WEEKLY_SUBMITS,  // 每周最低打卡次数
     val periodDays: Int = 30,
     val depositAmount: Int = 100,
-    val charities: List<Charity> = emptyList(),   // 随机抽的2个公益机构
+    val charities: List<Charity> = emptyList(),
     val agreed: Boolean = false,
     val contractId: String? = null,
-    val failureRate: Double? = null,        // 从 Mementide 导入的失败率
-    val suggestedDeposit: Int? = null       // 由失败率推算的建议押金
+    val suggestedDeposit: Int? = null
 )
 
 @HiltViewModel
 class ContractViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val repo: ContractRepository,
-    private val failureRepo: FailureRateRepository
+    private val failureRepo: FailureRateRepository,
+    private val habitRepo: HabitRepository
 ) : ViewModel() {
 
     private val _draft = MutableStateFlow(ContractDraft())
@@ -48,20 +57,27 @@ class ContractViewModel @Inject constructor(
     private val _failureRate = MutableStateFlow<FailureRateResult?>(null)
     val failureRate: StateFlow<FailureRateResult?> = _failureRate
 
-    fun setGoalValue(v: String) { _draft.value = _draft.value.copy(goalValue = v) }
+    fun setName(v: String) { _draft.value = _draft.value.copy(name = v) }
+    fun setMinWeekly(n: Int) { _draft.value = _draft.value.copy(minWeeklySubmits = n.coerceIn(1, 7)) }
     fun setAmount(amount: Int) { _draft.value = _draft.value.copy(depositAmount = amount) }
     fun setAgreed(a: Boolean) { _draft.value = _draft.value.copy(agreed = a) }
 
-    /**
-     * 失败率由 App 自己的打卡数据算出（见 [FailureRateRepository]），
-     * 不再需要从外部文件导入。
-     */
-    fun loadFailureRate() {
+    /** 加载失败率参考 */
+    fun loadInit() {
         viewModelScope.launch {
             val r = failureRepo.recent(30)
             _failureRate.value = r
             _draft.value = _draft.value.copy(suggestedDeposit = r.rate?.let { FailureRateRepository.suggestDeposit(it) })
         }
+    }
+
+    /**
+     * mode b 入口：从已有习惯升级为契约。预填名称并锁定，绑定 habitId。
+     * 由导航参数传入，ContractScreen 在 LaunchedEffect 里调用。
+     */
+    fun startWithHabit(habitId: String, name: String) {
+        if (habitId.isBlank()) return
+        _draft.value = _draft.value.copy(linkedHabitId = habitId, name = name, nameLocked = true)
     }
 
     /** 采用建议押金 */
@@ -78,7 +94,7 @@ class ContractViewModel @Inject constructor(
         val cur = _draft.value.step
         _draft.value = _draft.value.copy(step = when (cur) {
             ContractStep.GOAL -> ContractStep.DEPOSIT
-            ContractStep.DEPOSIT -> { toCharityStep(); return }   // 转场顺带抽公益机构
+            ContractStep.DEPOSIT -> { toCharityStep(); return }
             ContractStep.CHARITY -> ContractStep.AGREE
             ContractStep.AGREE -> ContractStep.DONE
             ContractStep.DONE -> ContractStep.DONE
@@ -95,23 +111,53 @@ class ContractViewModel @Inject constructor(
         })
     }
 
-    /** 用户同意协议并确认 → 进入7天冷静期，契约创建 */
+    /**
+     * 用户同意协议并确认 → 进入7天冷静期，契约创建。
+     * - mode a（linkedHabitId 空）：先创建一个新 Habit，再用其 id 创建 Contract。
+     * - mode b（linkedHabitId 非空）：直接基于已有习惯创建 Contract。
+     * ContractRepository.create 会校验"一习惯最多一非终态契约"约束。
+     */
     fun createContract() {
         val d = _draft.value
+        if (d.name.isBlank()) return
         val now = System.currentTimeMillis()
-        val contract = Contract(
-            id = UUID.randomUUID().toString(),
-            goalValue = d.goalValue,
-            periodDays = d.periodDays,
-            depositAmount = d.depositAmount,
-            charityIds = d.charities.joinToString(",") { it.id },
-            status = CONTRACT_COOLING,
-            createdAt = now,
-            coolEndAt = now + 7L * 24 * 3600 * 1000
-        )
         viewModelScope.launch {
-            repo.create(contract)
-            _draft.value = d.copy(step = ContractStep.DONE, contractId = contract.id)
+            val habitId = if (d.linkedHabitId.isNotBlank()) {
+                d.linkedHabitId
+            } else {
+                val newId = UUID.randomUUID().toString()
+                val all = habitRepo.habits().first()
+                val nextOrder = (all.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                habitRepo.addHabit(
+                    Habit(
+                        id = newId,
+                        name = d.name,
+                        emoji = "✅",
+                        iconName = "star",
+                        colorInt = 0xFFB5492B.toInt(),
+                        targetPerWeek = d.minWeeklySubmits.coerceAtLeast(1),
+                        sortOrder = nextOrder
+                    )
+                )
+                newId
+            }
+            val contract = Contract(
+                id = UUID.randomUUID().toString(),
+                name = d.name,
+                linkedHabitId = habitId,
+                minWeeklySubmits = d.minWeeklySubmits,
+                periodDays = d.periodDays,
+                depositAmount = d.depositAmount,
+                charityIds = d.charities.joinToString(",") { it.id },
+                status = CONTRACT_COOLING,
+                createdAt = now,
+                coolEndAt = now + 7L * 24 * 3600 * 1000
+            )
+            val ok = repo.create(contract)
+            if (ok) {
+                _draft.value = d.copy(step = ContractStep.DONE, contractId = contract.id)
+                HabitWidgetProvider.updateAll(appContext)
+            }
         }
     }
 

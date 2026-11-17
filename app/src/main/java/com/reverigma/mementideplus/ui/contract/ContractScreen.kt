@@ -3,11 +3,8 @@ package com.reverigma.mementideplus.ui.contract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,8 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.data.model.DEPOSIT_OPTIONS
@@ -38,19 +42,26 @@ import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.AppCard
 
 /**
- * 强制自律契约创建流程（P0 骨架）：
- * GOAL → DEPOSIT → CHARITY → AGREE → DONE。
+ * 强制自律契约创建流程：
+ * GOAL（名称/每周次数）→ DEPOSIT → CHARITY → AGREE → DONE。
+ * 两种入口：mode a（initialHabitId=null）创建新习惯+契约；mode b（initialHabitId 非空）升级已有习惯为契约（名称预填锁定）。
  * 后端/支付为 stub，仅做本地状态流转 + 7天冷静期。
  */
 @Composable
-fun ContractScreen(viewModel: ContractViewModel, modifier: Modifier = Modifier) {
+fun ContractScreen(
+    viewModel: ContractViewModel,
+    modifier: Modifier = Modifier,
+    initialHabitId: String? = null,
+    initialName: String? = null
+) {
     val d by viewModel.draft.collectAsState()
     val rate by viewModel.failureRate.collectAsState()
-    // 失败率按本机打卡数据即时算出
-    LaunchedEffect(Unit) { viewModel.loadFailureRate() }
+    LaunchedEffect(initialHabitId, initialName) {
+        if (!initialHabitId.isNullOrEmpty()) viewModel.startWithHabit(initialHabitId, initialName.orEmpty())
+        viewModel.loadInit()
+    }
 
     Column(modifier.fillMaxSize()) {
-        // 顶部：标题 + 关闭
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(16.dp)
@@ -69,8 +80,11 @@ fun ContractScreen(viewModel: ContractViewModel, modifier: Modifier = Modifier) 
         ) {
             when (d.step) {
                 ContractStep.GOAL -> GoalStep(
-                    value = d.goalValue,
-                    onValue = viewModel::setGoalValue,
+                    name = d.name,
+                    onName = viewModel::setName,
+                    nameLocked = d.nameLocked,
+                    minWeekly = d.minWeeklySubmits,
+                    onMinWeekly = viewModel::setMinWeekly,
                     rate = rate,
                     deposit = d.depositAmount,
                     onApplySuggested = viewModel::applySuggestedDeposit
@@ -82,14 +96,13 @@ fun ContractScreen(viewModel: ContractViewModel, modifier: Modifier = Modifier) 
             }
         }
 
-        // 底部操作
         if (d.step != ContractStep.DONE) {
             Row(
                 horizontalArrangement = Arrangement.End,
                 modifier = Modifier.fillMaxWidth().padding(20.dp)
             ) {
                 if (d.step != ContractStep.AGREE) {
-                    ActionButton(onClick = viewModel::next, text = "下一步")
+                    ActionButton(onClick = viewModel::next, text = "下一步", enabled = d.step != ContractStep.GOAL || d.name.isNotBlank())
                 } else {
                     ActionButton(onClick = viewModel::createContract, text = "同意并进入7天冷静期", enabled = d.agreed)
                 }
@@ -100,31 +113,42 @@ fun ContractScreen(viewModel: ContractViewModel, modifier: Modifier = Modifier) 
 
 @Composable
 private fun GoalStep(
-    value: String,
-    onValue: (String) -> Unit,
+    name: String,
+    onName: (String) -> Unit,
+    nameLocked: Boolean,
+    minWeekly: Int,
+    onMinWeekly: (Int) -> Unit,
     rate: FailureRateResult?,
     deposit: Int,
     onApplySuggested: () -> Unit
 ) {
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
-            Text("目标类型", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text("减重（初期仅支持）", style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(14.dp))
-            Text("目标数值", style = MaterialTheme.typography.labelMedium)
+            Text("契约名称", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
-                value = value,
-                onValueChange = onValue,
-                label = { Text("如 5") },
-                suffix = { Text("kg") },
+                value = name,
+                onValueChange = onName,
+                label = { Text(if (nameLocked) "升级已有习惯" else "如：每天健身") },
+                enabled = !nameLocked,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
-            Text("周期：30天（初期固定）", style = MaterialTheme.typography.bodyMedium)
+
+            Text("每周最低打卡次数", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "周期结束时，若平均每周打卡不足此次数则判负（押金捐出）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..7).forEach { n ->
+                    ClickablePill(text = "$n 次", selected = minWeekly == n, onClick = { onMinWeekly(n) })
+                }
+            }
         }
     }
 
@@ -227,7 +251,7 @@ private fun DoneStep(contractId: String?) {
     }
 }
 
-/** 押金档位可选胶囊 */
+/** 押金/次数可选胶囊 */
 @Composable
 private fun ClickablePill(text: String, selected: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme

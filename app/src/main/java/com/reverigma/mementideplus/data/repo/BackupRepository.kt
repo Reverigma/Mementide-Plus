@@ -2,12 +2,16 @@ package com.reverigma.mementideplus.data.repo
 
 import androidx.room.withTransaction
 import com.reverigma.mementideplus.data.dao.AnniversaryDao
+import com.reverigma.mementideplus.data.dao.ContractDao
+import com.reverigma.mementideplus.data.dao.EvidenceDao
 import com.reverigma.mementideplus.data.dao.HabitDao
 import com.reverigma.mementideplus.data.dao.HabitRecordDao
 import com.reverigma.mementideplus.data.db.AppDatabase
 import com.reverigma.mementideplus.data.model.Anniversary
 import com.reverigma.mementideplus.data.model.CALENDAR_LUNAR
 import com.reverigma.mementideplus.data.model.CALENDAR_SOLAR
+import com.reverigma.mementideplus.data.model.Contract
+import com.reverigma.mementideplus.data.model.EvidenceRecord
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.model.HabitRecord
 import com.reverigma.mementideplus.data.model.REPEAT_YEARLY
@@ -20,24 +24,29 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 本机备份：把所有习惯 / 打卡记录 / 纪念日导出为 JSON，或从 JSON 导入覆盖。
+ * 本机备份：把所有习惯 / 打卡记录 / 契约 / 契约打卡记录 / 纪念日导出为 JSON，或从 JSON 导入覆盖。
  * 纯本地，不依赖任何云端或联网权限。
+ * 备份格式 version 2（含契约数据）；导入兼容 version 1（无契约数据，契约相关表清空）。
  */
 @Singleton
 class BackupRepository @Inject constructor(
     private val db: AppDatabase,
     private val habitDao: HabitDao,
     private val recordDao: HabitRecordDao,
-    private val anniDao: AnniversaryDao
+    private val anniDao: AnniversaryDao,
+    private val contractDao: ContractDao,
+    private val evidenceDao: EvidenceDao
 ) {
     suspend fun exportJson(): String = withContext(Dispatchers.IO) {
         val habits = habitDao.getAll()
         val records = recordDao.getAll()
         val annis = anniDao.getAll()
+        val contracts = contractDao.getAll()
+        val evidences = evidenceDao.getAll()
 
         val root = JSONObject().apply {
             put("app", "Mementide Plus")
-            put("version", 1)
+            put("version", 2)
             put("exportedAt", DateUtils.todayStr())
         }
         val jh = JSONArray()
@@ -67,6 +76,41 @@ class BackupRepository @Inject constructor(
         }
         root.put("records", jr)
 
+        val jc = JSONArray()
+        contracts.forEach { c ->
+            jc.put(JSONObject().apply {
+                put("id", c.id)
+                put("name", c.name)
+                put("linkedHabitId", c.linkedHabitId)
+                put("minWeeklySubmits", c.minWeeklySubmits)
+                put("periodDays", c.periodDays)
+                put("depositAmount", c.depositAmount)
+                put("charityIds", c.charityIds)
+                put("status", c.status)
+                put("createdAt", c.createdAt)
+                put("coolEndAt", c.coolEndAt)
+                put("activatedAt", c.activatedAt)
+                put("decidedCharityId", c.decidedCharityId)
+                put("missedWeeks", c.missedWeeks)
+                put("verdictAt", c.verdictAt)
+                put("preWarned", c.preWarned)
+            })
+        }
+        root.put("contracts", jc)
+
+        val je = JSONArray()
+        evidences.forEach { e ->
+            je.put(JSONObject().apply {
+                put("id", e.id)
+                put("contractId", e.contractId)
+                put("date", e.date)
+                put("submittedAt", e.submittedAt)
+                put("photoPath", e.photoPath)
+                put("note", e.note)
+            })
+        }
+        root.put("evidences", je)
+
         val ja = JSONArray()
         annis.forEach { a ->
             ja.put(JSONObject().apply {
@@ -91,6 +135,7 @@ class BackupRepository @Inject constructor(
     /**
      * 导入并覆盖现有数据，返回导入的记录总条数。
      * 整体在单个数据库事务中执行：任一步失败则回滚，不会出现"删光了却没写入"的数据丢失。
+     * 导入顺序：习惯 → 打卡记录 → 契约 → 契约打卡记录 → 纪念日（保证 linkedHabitId 引用有效）。
      */
     suspend fun importJson(json: String): Int = withContext(Dispatchers.IO) {
         val root = JSONObject(json)
@@ -131,6 +176,47 @@ class BackupRepository @Inject constructor(
             )
         }
 
+        val contracts = mutableListOf<Contract>()
+        val jc = root.optJSONArray("contracts") ?: JSONArray()
+        for (i in 0 until jc.length()) {
+            val o = jc.getJSONObject(i)
+            contracts.add(
+                Contract(
+                    id = o.getString("id"),
+                    name = o.optString("name", ""),
+                    linkedHabitId = o.optString("linkedHabitId", ""),
+                    minWeeklySubmits = o.optInt("minWeeklySubmits", 3),
+                    periodDays = o.optInt("periodDays", 30),
+                    depositAmount = o.optInt("depositAmount", 100),
+                    charityIds = o.optString("charityIds", ""),
+                    status = o.optString("status", "cooling"),
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                    coolEndAt = o.optLong("coolEndAt", 0L),
+                    activatedAt = o.optLong("activatedAt", 0L),
+                    decidedCharityId = o.optString("decidedCharityId", ""),
+                    missedWeeks = o.optInt("missedWeeks", 0),
+                    verdictAt = o.optLong("verdictAt", 0L),
+                    preWarned = o.optBoolean("preWarned", false)
+                )
+            )
+        }
+
+        val evidences = mutableListOf<EvidenceRecord>()
+        val je = root.optJSONArray("evidences") ?: JSONArray()
+        for (i in 0 until je.length()) {
+            val o = je.getJSONObject(i)
+            evidences.add(
+                EvidenceRecord(
+                    id = o.getString("id"),
+                    contractId = o.getString("contractId"),
+                    date = o.getString("date"),
+                    submittedAt = o.optLong("submittedAt", 0L),
+                    photoPath = o.optString("photoPath", ""),
+                    note = o.optString("note", "")
+                )
+            )
+        }
+
         val annis = mutableListOf<Anniversary>()
         val ja = root.optJSONArray("anniversaries") ?: JSONArray()
         for (i in 0 until ja.length()) {
@@ -146,8 +232,6 @@ class BackupRepository @Inject constructor(
                     date = o.getString("date"),
                     repeatType = o.optString("repeatType", REPEAT_YEARLY),
                     note = o.optString("note", ""),
-                    // 旧版备份（≤v0.5.39）没有 calendarType 字段：按 date 格式推断
-                    // （公历 "yyyy-MM-dd" 三段；农历存 "MM-dd" 两段，误判为公历会导致倒计时解析崩溃）
                     calendarType = o.optString("calendarType", "").ifEmpty {
                         if (o.getString("date").split("-").size == 3) CALENDAR_SOLAR else CALENDAR_LUNAR
                     },
@@ -159,12 +243,16 @@ class BackupRepository @Inject constructor(
         db.withTransaction {
             habitDao.deleteAll()
             recordDao.deleteAll()
+            contractDao.deleteAll()
+            evidenceDao.deleteAll()
             anniDao.deleteAll()
             if (habits.isNotEmpty()) habitDao.insertAll(habits)
             if (records.isNotEmpty()) recordDao.insertAll(records)
+            if (contracts.isNotEmpty()) contractDao.insertAll(contracts)
+            if (evidences.isNotEmpty()) evidenceDao.insertAll(evidences)
             if (annis.isNotEmpty()) anniDao.insertAll(annis)
         }
 
-        habits.size + records.size + annis.size
+        habits.size + records.size + contracts.size + evidences.size + annis.size
     }
 }

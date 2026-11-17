@@ -61,9 +61,18 @@ class ContractListViewModel @Inject constructor(
 
     fun refresh() { viewModelScope.launch { repo.refresh() } }
 
-    fun confirmActivate(id: String) { viewModelScope.launch { repo.activate(id); repo.refresh() } }
+    fun confirmActivate(id: String) {
+        viewModelScope.launch { if (repo.activate(id)) repo.refresh() }
+    }
 
-    fun cancelContract(id: String) { viewModelScope.launch { repo.cancel(id); repo.refresh() } }
+    fun cancelContract(id: String) {
+        viewModelScope.launch { if (repo.cancel(id)) repo.refresh() }
+    }
+
+    /** 进行中契约主动认输 → 立即判负捐款 */
+    fun surrenderContract(id: String) {
+        viewModelScope.launch { if (repo.surrender(id)) repo.refresh() }
+    }
 
     fun showCertificate(text: String) { _certificate.value = text }
     fun dismissCertificate() { _certificate.value = null }

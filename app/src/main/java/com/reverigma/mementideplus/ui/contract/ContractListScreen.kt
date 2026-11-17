@@ -59,6 +59,7 @@ fun ContractListScreen(
                         row = row,
                         onConfirm = { viewModel.confirmActivate(row.contract.id) },
                         onCancel = { viewModel.cancelContract(row.contract.id) },
+                        onSurrender = { viewModel.surrenderContract(row.contract.id) },
                         onSubmitEvidence = { onSubmitEvidence(row.contract.id) },
                         onShowCertificate = { viewModel.showCertificate(row.certificate) }
                     )
@@ -82,6 +83,7 @@ private fun ContractRowCard(
     row: ContractListViewModel.ContractRow,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
+    onSurrender: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onShowCertificate: () -> Unit
 ) {
@@ -89,15 +91,23 @@ private fun ContractRowCard(
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Row(Modifier.fillMaxWidth()) {
-                Text("${c.goalValue} kg 减重契约（${c.periodDays}天）", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(
+                    c.name.ifBlank { "未命名契约" },
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
                 Text(statusLabel(c.status), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(4.dp))
-            Text("押金 ${c.depositAmount} 元 · 公益机构 ${c.charityIds}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "押金 ${c.depositAmount} 元 · 每周 ≥${c.minWeeklySubmits} 次 · ${c.periodDays}天",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             if (c.status == CONTRACT_ACTIVE) {
                 Spacer(Modifier.height(4.dp))
-                Text("剩余 ${row.daysLeft} 天 · 作废 ${c.voidCount} 次 · 缺席 ${c.missedWeeks} 周", style = MaterialTheme.typography.bodySmall)
+                Text("剩余 ${row.daysLeft} 天 · 缺席 ${c.missedWeeks} 周", style = MaterialTheme.typography.bodySmall)
             }
 
             when {
@@ -118,7 +128,10 @@ private fun ContractRowCard(
                 }
                 c.status == CONTRACT_ACTIVE -> {
                     Spacer(Modifier.height(10.dp))
-                    ActionButton(onClick = onSubmitEvidence, text = "提交今日证据")
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButton(onClick = onSubmitEvidence, text = "今日打卡")
+                        ActionButton(onClick = onSurrender, text = "认输捐款")
+                    }
                 }
                 c.status == CONTRACT_FAILED -> {
                     Spacer(Modifier.height(10.dp))

@@ -39,8 +39,8 @@ class ContractNotifier @Inject constructor(
             context, 200, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val text = "你的「${contract.goalValue}kg 减重契约」还剩 $daysLeft 天。若未达成，" +
-            "押金 ¥${contract.depositAmount} 将被划转至公益机构。请尽快提交证据。"
+        val text = "你的「${contract.name.ifBlank { "自律契约" }}」还剩 $daysLeft 天。若未达成，" +
+            "押金 ¥${contract.depositAmount} 将被划转至公益机构。请尽快打卡。"
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("契约即将到期｜押金即将扣款")
