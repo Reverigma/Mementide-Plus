@@ -45,6 +45,10 @@ interface ContractDao {
     @Query("SELECT COUNT(*) FROM contracts WHERE status = 'cancelled' AND verdictAt > 0 AND verdictAt >= coolEndAt")
     suspend fun countCancelledAfterCooling(): Int
 
+    /** 未结束契约数量（cooling/pending/active） */
+    @Query("SELECT COUNT(*) FROM contracts WHERE status IN ('cooling','pending','active')")
+    suspend fun countUnfinished(): Int
+
     @Query("DELETE FROM contracts")
     suspend fun deleteAll()
 }

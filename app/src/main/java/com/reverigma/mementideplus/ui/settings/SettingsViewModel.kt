@@ -4,16 +4,19 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverigma.mementideplus.data.repo.BackupRepository
+import com.reverigma.mementideplus.data.repo.ContractRepository
 import com.reverigma.mementideplus.data.settings.AppSettings
 import com.reverigma.mementideplus.util.UpdateChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -21,6 +24,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val appSettings: AppSettings,
     private val backupRepo: BackupRepository,
+    private val contractRepo: ContractRepository,
     @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
@@ -142,8 +146,15 @@ class SettingsViewModel @Inject constructor(
     /** 导出全部数据为 JSON 字符串。 */
     suspend fun exportData(): String = backupRepo.exportJson()
 
-    /** 从 JSON 导入并覆盖数据，返回导入的记录条数。 */
-    suspend fun importData(json: String): Int = backupRepo.importJson(json)
+    /** 从 JSON 导入并覆盖数据，返回导入的记录条数；契约未结束则拒绝（避免用旧备份抹掉契约） */
+    suspend fun importData(json: String): Int = withContext(Dispatchers.IO) {
+        if (contractRepo.hasUnfinished()) {
+            throw IllegalStateException(
+                "契约还没结束，不能靠恢复备份绕过。先取消契约、降回普通习惯，再来导入。"
+            )
+        }
+        backupRepo.importJson(json)
+    }
 }
 
 /** 检查更新结果状态 */

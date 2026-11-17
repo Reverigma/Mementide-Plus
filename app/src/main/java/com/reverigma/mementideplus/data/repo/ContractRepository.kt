@@ -52,6 +52,9 @@ class ContractRepository @Inject constructor(
     /** 该习惯是否还挂着未结束的契约（cooling/pending/active） */
     suspend fun activeForHabit(habitId: String): Contract? = dao.activeForHabit(habitId)
 
+    /** 是否存在未结束的契约：备份覆盖、删除习惯等破坏性操作前必须拦 */
+    suspend fun hasUnfinished(): Boolean = dao.countUnfinished() > 0
+
     suspend fun update(contract: Contract) = dao.update(contract)
 
     /** 二次确认：冷静期结束后用户主动"确认开始" → 激活（冻结押金）。仅允许待确认状态，防重复冻结。 */
