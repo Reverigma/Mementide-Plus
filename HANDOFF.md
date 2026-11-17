@@ -1,6 +1,6 @@
 # Mementide Plus — 交接文档
 
-> 最后更新：v0.5.51（commit `375128c`，分支 `main`）
+> 最后更新：v0.5.52（分支 `main` 当前 HEAD；0.5.52 **尚未对外发布**）
 > 上一任 agent 的交接说明。请从第 3、9 节开始读——**构建方式**和**踩过的坑**最容易浪费时间。
 
 ---
@@ -12,41 +12,41 @@
 | 是什么 | 打卡 / 习惯追踪 App，现含「强制自律契约（押金→捐款）」层 |
 | 仓库（源码真源） | `/home/dhx/dev/Mementide-Plus`（WSL，git 分支 `main`） |
 | 语言/栈 | Kotlin + Jetpack Compose + Material 3、Hilt、Room、Navigation Compose |
-| applicationId | `com.reverigma.habittrack` ⚠️ |
-| namespace | `com.reverigma.mementideplus` ⚠️ **两者不同，很重要** |
-| 当前版本 | versionCode **57** / versionName **0.5.51** |
+| applicationId | `com.reverigma.mementideplus` |
+| namespace | `com.reverigma.mementideplus` **v0.5.52 起两者一致** |
+| 当前版本 | versionCode **58** / versionName **0.5.52** |
 | 构建 | `bash /home/dhx/dev/wsl-build.sh assembleRelease` |
 | 分发 | `C:\Users\yssy\WorkBuddy\test\MementidePlus\apk\MementidePlus-vX.Y.Z.apk` |
 | 发布 | Gitee（已用）；GitHub（未推，网络不通） |
-| 设备 | MuMu 模拟器，900×1600 @320dpi |
+| 设备 | MuMu 模拟器，900×1600 @320dpi（多显示器，见 8.2） |
 
 ---
 
 ## 1. 这个 App 是什么
 
 - **打卡层（原有）**：习惯/记录/纪念日/统计/设置 + 桌面小组件
-- **强制自律层（v0.5.45 并入）**：契约创建（目标/押金/随机公益机构/协议）→ 7 天冷静期 →
-  二次确认激活 → 证据上传（每日 4 位验证码 + 视频 SHA-256 + GPS 同城 + 参照物）→
-  规则判定（每周<3 次 / 缺席≥3 周 / 作废≥3 次 → 判负）→ 成功退回押金 / 失败捐款 + 证书
+- **强制自律层（v0.5.52 改版）**：契约 = 习惯的「限时强化模式」，必须绑定习惯；
+  创建（名称/每周次数/押金/随机公益机构/协议）→ 7 天冷静期 → 二次确认激活（冻结押金）→
+  每日打卡（可选图/文，同日覆盖，**无验证码/无 GPS/无作废**）→
+  周期结束按平均每周次数判定（或缺席≥3 周提前判负）→ 成功退回押金 / 失败捐款 + 证书
 - 「失败率」由 **App 自己的打卡数据**算出（`FailureRateRepository`），用于建议押金档位
 
 ---
 
 ## 2. 当前状态
 
-- 分支 `main` 干净（`git status` 里若干 " M" 只是 CRLF 换行噪音，`git diff --ignore-all-space` 为空）
-- 最近 6 个提交：
+- v0.5.52 的改动此前长期是未提交 WIP，现已提交为 `main` 基线（只提交真实代码改动；
+  `.gitignore`/`LICENSE`/`README`/`gradlew*`/`build.gradle` 等纯 CRLF 噪音文件仍留在工作区未提交）
+- v0.5.52 相关提交（`git log --oneline` 看全部）：
 
 ```
+505e998 fix: 放弃契约/全屏返回/分享安装包刷新，切换新包名与发布签名
+c0fdf6a feat: 契约改为习惯强化模式，移除验证码/GPS 校验 (v0.5.52)
 375128c feat: 分享软件 + 修复 FileProvider authority 崩溃隐患 (v0.5.51)
-46ce57c refactor: 只保留安卓原生风格 + 失败率改为本地计算 (v0.5.50)
-d582eb8 style: 卡片与按钮提亮（v0.5.49）
-f6ecfda fix(ui): 安卓原生底栏选中胶囊由鼠尾草绿改为品牌浅朱砂 (v0.5.48)
-dde921e style: 配色体检与优化（对比度/暖调深色/主题化色板/系统栏）v0.5.47
-58688e8 fix(ui): 修复各页亮度不一致——安卓原生卡片底色取错角色 (v0.5.46)
 ```
 
-- Gitee 最新 Release：`v0.5.51`（含 APK）。远端 tags 到 v0.5.51。
+- Gitee 最新 Release：仍是 `v0.5.51`（含 APK）。**v0.5.52 未发布**，
+  `latest.json` 已回退为 `{"tag_name":"v0.5.51"}`，发布前别让它指向未上线版本。
 
 ---
 
@@ -81,11 +81,18 @@ bash /home/dhx/dev/wsl-build.sh assembleRelease   # 或 assembleDebug 等
 
 `app/build.gradle` 从 `local.properties` 读：
 ```
-HT_KEYSTORE_FILE=C:/Users/yssy/WorkBuddy/test/MementidePlus/MementidePlusApp/habittrack.keystore
-HT_KEYSTORE_PASSWORD=Ht#2024reverigma
-HT_KEY_ALIAS=habittrack
-HT_KEY_PASSWORD=Ht#2024reverigma
+HT_KEYSTORE_FILE=C:/Users/yssy/Documents/release-keys/mementide-release.jks
+HT_KEYSTORE_PASSWORD=<见同目录 README-凭据.txt>
+HT_KEY_ALIAS=mementide
+HT_KEY_PASSWORD=<见同目录 README-凭据.txt>
 ```
+
+- v0.5.52 起改用**全新签名密钥**（RSA 2048 / PKCS12 / validity 10000 天），证书 SHA-256
+  `de6e4dc2aa0de7371bf3757b504629d46106164783cf20b9e52dff35dfe5abad`，与 ≤v0.5.51（`d9c4b1fd…de8f`）不是同一把钥匙。
+- keystore 与口令说明放在仓库**外**：`C:\Users\yssy\Documents\release-keys\`。
+  **不要**放进 repo、交接包或任何压缩包；口令只写在那里，别抄进文档。
+- 旧 `habittrack.keystore` 已随交接包外泄（就在线上发布包内），必须停用。
+- 因签名与 applicationId 同时变更，老用户**无法覆盖升级**，需卸载重装（旧数据不继承）。
 
 ---
 
@@ -95,10 +102,11 @@ HT_KEY_PASSWORD=Ht#2024reverigma
 
 1. 每次改代码 → `versionCode` **+1**、`versionName` **第三位 +1**（如 0.5.51 → 0.5.52）
 2. 同步更新仓库根 `latest.json` → `{"tag_name": "vX.Y.Z"}`
+   （**只在该版本真正发布后**才改；未发布的版本不要提前写进去）
 3. APK 命名 `MementidePlus-vX.Y.Z.apk`（**不要 `-release` 后缀**），放到
    `C:\Users\yssy\WorkBuddy\test\MementidePlus\apk\`
 4. Release 标题 `Mementide Plus vX.Y.Z`
-5. Release 正文 = **只写相对上一个已发布版本的增量**（模板见 `docs/release_body_v05*.md`）
+5. Release 正文 = **只写相对上一个已发布版本的增量**（可参考上一版 Release 的写法；仓库里没有固定模板文件）
 6. **不要删除旧版本**（APK 与 Release 都保留）
 7. 同时发 GitHub + Gitee（GitHub 目前因网络未通，见第 8 节）
 8. 提交作者固定 `yssy <a3310222736@163.com>`
@@ -185,7 +193,7 @@ v0.5.50 起**只有「安卓原生（Material 3）」**，磨砂玻璃已废弃�
 
 ---
 
-## 7. 最近改动历史（v0.5.45 → v0.5.51）
+## 7. 最近改动历史（v0.5.45 → v0.5.52）
 
 | 版本 | 内容 |
 |---|---|
@@ -196,20 +204,25 @@ v0.5.50 起**只有「安卓原生（Material 3）」**，磨砂玻璃已废弃�
 | v0.5.49 | 卡片/按钮提亮：卡片底色→`surface`（注意 M3 `Card` 的 elevation 会叠 surfaceTint 色调，改用 `Surface` + `tonalElevation=0`）；按钮底色用 `primary.vividVariant()` |
 | v0.5.50 | **抛弃磨砂玻璃**，只留安卓原生；删除设置里的「界面风格」卡片；**失败率改为本地按打卡数据计算**（原来是打开文件管理器导入 JSON，而 App 根本没有导出功能） |
 | v0.5.51 | 新增「分享软件」（分享下载链接 / 分享已下载的安装包）；修复 `AchievementShare` 的 FileProvider authority 写错（**必崩**） |
+| v0.5.52 | 契约改版为「习惯强化模式」：必须绑定习惯、自定义每周次数、**删除验证码/GPS/参照物/作废逻辑**，打卡即习惯打卡；Room v9→v10；首页卡片内联契约状态；契约/打卡页改为全屏流程。**同时换新签名 + applicationId 改为 `com.reverigma.mementideplus`**。修：pending「放弃契约」无效、全屏页漏出底栏/FAB、全屏页无返回出口、已完成步骤无退出按钮、`activate()` 可重复冻结押金、设置页「分享安装包」按钮下载后不出现 |
 
 ---
 
 ## 8. 已知问题 / 待办
 
-### 8.1 未完成的验证（**优先**）
+### 8.1 已在设备上验证过的点（v0.5.52）
 
-- **v0.5.50 / v0.5.51 尚未在设备上目视确认**。构建通过（编译/Hilt/Room schema 均 OK），
-  但上一任 agent 收尾时 MuMu 出现「输入事件打到 display 0」的问题，无法点击底栏进入设置页。
-  见 8.2。
-- 待验证点：设置页「分享软件」卡片是否正常；点「分享下载链接」是否弹出分享面板；
-  「界面风格」卡片确认已消失（此项已用 uiautomator dump 确认过了 ✅）
+- 安装/启动/首页渲染正常（新包名、新证书 `de6e4dc2…`、versionCode 58）
+- 契约创建全流程（名称→押金→公益→协议→DONE），DONE 步骤有「完成」按钮可回首页
+- 契约页/打卡页均为全屏（底栏与 FAB 已隐藏），左上角「返回」可用
+- pending 契约点「放弃契约」生效：卡片恢复普通打卡态，押金退回，
+  且「契约履历」里留下「已取消 · 押金 100 元 · 日期」记录
+- 设置页「界面风格」卡片确认已消失
 
-### 8.2 MuMu 模拟器输入异常（未解决）
+**未验证**：设置页「分享安装包」按钮（需真的下载过更新包才会出现，见 8.4）；
+「分享下载链接」的分享面板；真机（非模拟器）表现。
+
+### 8.2 MuMu 模拟器输入异常（已定位绕过办法）
 
 - `adb devices` 显示 `127.0.0.1:16384`、`5555`、`7555` —— **三者是同一台设备**
   （`android_id` 都是 `e55adddcb54f1d32`，model `2211133C`，900×1600 @320）
@@ -221,59 +234,78 @@ v0.5.50 起**只有「安卓原生（Material 3）」**，磨砂玻璃已废弃�
   adb shell input -d <id> tap <x> <y>
   ```
 - 另一条线索：`dumpsys activity activities | grep habittrack` 里同时出现 `displayId=0/6/7`
-- 建议：先 `dumpsys display` 找到 App 所在 display，再 `input -d <id>`；或直接在 MuMu 窗口里用鼠标验证
-- 注意：**早期同一 session 里 tap 是正常的**（整个契约流程都用 tap 驱动过），所以大概率是
-  模拟器多显示器/窗口状态问题，不是 App bug（App 进程稳定、无 FATAL 日志）
+- **实测可用的绕过办法（v0.5.52 验证过）**：
+  1. `adb shell dumpsys display` 里找 `mumuscreenXXX` 那几块屏，记下 **logical displayId**
+     （常见 0=桌面，2=mumuscreen001 …）
+  2. `adb shell dumpsys SurfaceFlinger --display-id` 拿同一块屏的**物理 token**（一长串数字）
+  3. 截图 `screencap -p -d <物理 token>`；点击 `input -d <logical id> tap <x> <y>`
+     （坐标按 900×1600 物理像素算，截图是 576×1024 缩略图时缩放比 1.5625）
+  4. 分别截 `mumuscreen000/001/…`，看哪张是 App，就用那块屏的 id
+- 坑：**模拟器重启后 MuMu 会重新编号显示器**（001/002 变成 004/005），旧 token 截图直接
+  `Failed to take screenshot. Status: -2`，必须重新查。
+- 坑：`uiautomator dump` 退出时偶发 `Fatal signal 11 ... Shutdown thread`，不影响结果。
+- 坑：偶发 `dropping inconsistent event` 导致点击无效，重发一次即可。
+- 注意：App 进程稳定、无 FATAL 日志，**不是 App bug**。
 
 ### 8.3 功能桩（离线不可实现，接口已留）
 
 - `PaymentGateway`（hold/release/donate）= 本地桩，未接支付宝/微信
 - `TimeProvider`（NTP）= 用系统时间，未接真实时间源
 - `ContractNotifier` = 仅 App 通知，短信通道未接
-- 验证码为**本地确定性生成**（`EvidenceUtils.dailyCode`），未接服务端下发
-- 证据的参照物/图像一致性靠用户勾选，**未做图像比对**
+- v0.5.52 起**没有验证码/GPS/参照物/图片比对**：打卡天然有效，只统计次数。
+  `contracts` 表里的 `refLat/refLng/refNote/voidCount/goalType/goalValue` 是保留列（不再读写）。
+  这意味着「打卡防作弊」在这版是**主动放弃**的，别以为漏了实现。
 
 ### 8.4 其它
 
 - GitHub Release **未发布**（网络不通）；`git remote` 里 `origin` 已配置
 - 跨天时「今日」页标签不自动刷新（App 长期停留前台跨过零点的情况）
-- 历史遗留：`applicationId` 与 `namespace` 不一致（见第 9 节），是为升级路径保留的，别乱改
+- 「分享安装包」按钮只有 `filesDir/share/mementide-update.apk` 存在时才出现（即真的下载过更新包），
+  没有时按钮不显示是正常行为
+- `ContractListScreen` / `ContractListViewModel` 自 v0.5.52 起已无人调用（契约管理并入首页），
+  属死代码，下次清理可删
 
 ---
 
 ## 9. 踩过的坑（务必读，能省很多时间）
 
-1. **applicationId ≠ namespace**
-   `applicationId = com.reverigma.habittrack`，`namespace = com.reverigma.mementideplus`。
-   因此**不能**用 `"${context.packageName}.fileprovider"` 拼 FileProvider authority
-   （manifest 里是 `com.reverigma.mementideplus.fileprovider`）——v0.5.51 刚修掉这个必崩 bug。
-   统一用 `AppShare.AUTHORITY`。
+1. **包名与 FileProvider authority**
+   v0.5.52 起 `applicationId == namespace == com.reverigma.mementideplus`，
+   FileProvider authority 是 `com.reverigma.mementideplus.fileprovider`（与 `AppShare.AUTHORITY` 一致）。
+   ≤v0.5.51 时两者不同（habittrack / mementideplus），用 `"${context.packageName}.fileprovider"`
+   拼 authority 会直接崩——**保持用 `AppShare.AUTHORITY` 常量**，别改成拼 packageName。
+2. **契约页是全屏路由，底栏隐藏靠前缀匹配**
+   `contract` 路由注册为 `"contract?habitId={habitId}&name={name}"`，`currentRoute` 拿到的是带参数的
+   模板串。用 `currentRoute == "contract"` 判断永远为 false（v0.5.52 修过这个 bug），必须 `startsWith("contract")`。
 
-2. **M3 组件的"隐藏"默认色**
+3. **M3 组件的"隐藏"默认色**
    - `CardDefaults.cardColors()` 默认底色会落到 `SurfaceVariant`（比背景暗一大截）
    - `Card` 的 `elevation` 会按高度叠一层 `surfaceTint`(=primary) 色调，把 `surface` 压暗
    - `NavigationBarItem` 默认选中指示器是 `secondaryContainer`（本主题=鼠尾草绿）
    要精确控制就显式指定颜色 / 用 `Surface(tonalElevation = 0)`。
 
-3. **`ksp { arg(...) }` 必须放 `app/build.gradle` 顶层**
+4. **`ksp { arg(...) }` 必须放 `app/build.gradle` 顶层**
    放进 `dependencies {}` 会报 `Cannot convert the provided notation to an object of type Dependency`。
 
-4. **Gitee API**
+5. **Gitee API**
    - 建 Release **必须带 `target_commitish`**，否则 `target_commitish is missing`
    - 传附件：`access_token` 必须放 **query**，文件用 `-F "file=@..."`；
      混用 `--data-urlencode` 与 `-F` 会失败（请求体类型冲突）
    - 中文 body 用 `--data-urlencode "body@文件路径"`（`@` 读文件）
 
-5. **adb shell 里传 SQL 会被吞引号**
+6. **adb shell 里传 SQL 会被吞引号**
    用文件：`printf 'SQL' > /tmp/x.sql` → `adb push` → `run-as <pkg> sqlite3 db < /data/local/tmp/x.sql`
    （`run-as` 需要 **debuggable** 包，release 包不行 → 要验证 DB 就装 `assembleDebug`）
 
-6. **release 包不能 `run-as`**；且 debug/release 签名不同，互相覆盖安装要先卸载。
+7. **release 包不能 `run-as`**；且 debug/release 签名不同，互相覆盖安装要先卸载。
+   想直接往 DB 里造 pending/active 契约来验证 —— 没 root 做不到，
+   可以走 App 自己的「设置 → 数据备份 → 导入备份」：把构造好的 JSON（含 habits/contracts）push 到
+   `/sdcard/Download/`，用系统文件选择器导入即可（v0.5.52 就是这样验证 pending/active 的）。
 
-7. **安装完必须重开 App**（安装会杀进程），否则看到的还是旧画面——上一任 agent 因此
+8. **安装完必须重开 App**（安装会杀进程），否则看到的还是旧画面——上一任 agent 因此
    被用户质疑过两次"是不是没装"。
 
-8. **MuMu 的 adb 端口** `16384/5555/7555` 是同一台设备，别当成三台。
+9. **MuMu 的 adb 端口** `16384/5555/7555` 是同一台设备，别当成三台。
 
 ---
 
@@ -291,8 +323,11 @@ grep -n "^e: " /mnt/c/Users/yssy/WorkBuddy/test/MementidePlus/mp-wsl-build/build
 ADB="/mnt/c/Users/yssy/.workbuddy/binaries/androidbuild/sdk/platform-tools/adb.exe"
 $ADB connect 127.0.0.1:16384
 $ADB -s 127.0.0.1:16384 install -r 'C:\Users\yssy\WorkBuddy\test\MementidePlus\mp-wsl-build\app\build\outputs\apk\release\app-release.apk'
-$ADB -s 127.0.0.1:16384 shell am start -n com.reverigma.habittrack/com.reverigma.mementideplus.MainActivity
-$ADB -s 127.0.0.1:16384 exec-out screencap -p > /tmp/shot.png
+$ADB -s 127.0.0.1:16384 shell am start -n com.reverigma.mementideplus/com.reverigma.mementideplus.MainActivity
+# 多显示器：先查 id / token，再按屏截图与点击（见 8.2）
+$ADB -s 127.0.0.1:16384 shell dumpsys SurfaceFlinger --display-id
+$ADB -s 127.0.0.1:16384 shell screencap -p -d <物理token> /sdcard/shot.png
+$ADB -s 127.0.0.1:16384 shell input -d <logicalId> tap <x> <y>
 $ADB -s 127.0.0.1:16384 shell uiautomator dump /sdcard/ui.xml && $ADB -s 127.0.0.1:16384 shell cat /sdcard/ui.xml
 
 # 发布产物
@@ -308,7 +343,6 @@ grep -E "versionCode|versionName" app/build.gradle
 ## 11. 给下一任 agent 的建议起手式
 
 1. 先读本文件第 3、9 节，把构建跑通一次（`bash /home/dhx/dev/wsl-build.sh assembleRelease`）
-2. 装到模拟器并用**鼠标在 MuMu 窗口内**点一遍：设置页（确认「分享软件」正常、无「界面风格」）、
-   发起一次契约流程（目标→押金→公益机构→协议→7 天冷静期）
-3. 顺手把第 8.2 的模拟器输入问题定位掉，之后的自动化验证会顺很多
-4. 再决定做哪块：真实支付/后端接入、证据图像比对、GitHub 同步发布、或继续打磨 UI
+2. 装到模拟器，按 8.2 的 `-d` 办法驱动 UI；重点看首页契约卡片（冷静期/待确认/进行中三种态）
+3. 发布 v0.5.52 前先确认：新签名包能在真机安装、`latest.json` 与 Release 一致
+4. 再决定做哪块：真实支付/后端接入、契约打卡防作弊（这版是主动不做）、GitHub 同步发布、或继续打磨 UI
