@@ -154,7 +154,7 @@ class BackupRepository @Inject constructor(
                     emoji = o.optString("emoji", "✅"),
                     iconName = o.optString("iconName", ""),
                     imagePath = o.optString("imagePath", ""),
-                    colorInt = o.optInt("colorInt", 0xFF4F46E5.toInt()),
+                    colorInt = o.optInt("colorInt", 0xFF1F7FD0.toInt()),
                     targetPerWeek = o.optInt("targetPerWeek", 7),
                     sortOrder = o.optInt("sortOrder", i),
                     createdAt = o.optLong("createdAt", System.currentTimeMillis())
@@ -228,7 +228,7 @@ class BackupRepository @Inject constructor(
                     emoji = o.optString("emoji", "🎉"),
                     iconName = o.optString("iconName", ""),
                     imagePath = o.optString("imagePath", ""),
-                    colorInt = o.optInt("colorInt", 0xFFE11D48.toInt()),
+                    colorInt = o.optInt("colorInt", 0xFF1F7FD0.toInt()),
                     date = o.getString("date"),
                     repeatType = o.optString("repeatType", REPEAT_YEARLY),
                     note = o.optString("note", ""),

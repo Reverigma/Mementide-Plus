@@ -340,7 +340,7 @@ private fun heatmapColor(count: Int, maxCount: Int): Color {
         count <= 0 -> MaterialTheme.colorScheme.surfaceContainerHighest
         maxCount <= 0 -> MaterialTheme.colorScheme.surfaceContainerHighest
         else -> {
-            // 与主题统一：主色（朱砂红）的透明度阶（浅→深）
+            // 与主题统一：主色（天青蓝）的透明度阶（浅→深）
             val base = MaterialTheme.colorScheme.primary
             val ratio = count.toFloat() / maxCount
             when {

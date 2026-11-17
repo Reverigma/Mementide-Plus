@@ -21,6 +21,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -157,19 +158,22 @@ private fun GoalStep(
             )
             Spacer(Modifier.height(14.dp))
 
-            Text("每周最低打卡次数", style = MaterialTheme.typography.titleMedium)
+            Text("每周最低打卡次数：$minWeekly 次", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
                 "周期结束时，若平均每周打卡不足此次数则判负（押金捐出）。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..7).forEach { n ->
-                    ClickablePill(text = "$n 次", selected = minWeekly == n, onClick = { onMinWeekly(n) })
-                }
-            }
+            Spacer(Modifier.height(4.dp))
+            // 与「新增习惯」的每周目标一致：1–7 次滑动选择（steps = 5 → 正好 7 个整数档）
+            Slider(
+                value = minWeekly.toFloat(),
+                onValueChange = { onMinWeekly(it.toInt()) },
+                valueRange = 1f..7f,
+                steps = 5,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

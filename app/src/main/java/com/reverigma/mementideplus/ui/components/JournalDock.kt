@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 /**
  * 底部导航（安卓原生 / Material 3 NavigationBar）。
  * 选中指示器刻意改为品牌色（primaryContainer）——M3 默认是 secondaryContainer，
- * 在本主题里是鼠尾草绿，与品牌朱砂无关。
+ * 在本主题里是石板蓝灰，与品牌天青蓝无关。
  */
 @Composable
 fun JournalDock(

@@ -126,7 +126,7 @@ class ContractViewModel @Inject constructor(
                         name = d.name,
                         emoji = "✅",
                         iconName = "star",
-                        colorInt = 0xFFB5492B.toInt(),
+                        colorInt = 0xFF1F7FD0.toInt(),
                         targetPerWeek = d.minWeeklySubmits.coerceAtLeast(1),
                         sortOrder = nextOrder
                     )

@@ -17,7 +17,7 @@ import com.reverigma.mementideplus.data.model.EvidenceRecord
 
 @Database(
     entities = [Habit::class, HabitRecord::class, Anniversary::class, Contract::class, EvidenceRecord::class],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -164,6 +164,32 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL("DROP TABLE `evidence_records`")
                 db.execSQL("ALTER TABLE `evidence_records_new` RENAME TO `evidence_records`")
+            }
+        }
+
+        /**
+         * v10 -> v11：主题换成冷色控制台后，习惯/纪念日颜色统一刷成新的冷色板。
+         * 旧色板（朱砂/陶土/琥珀/蜂蜜/鼠尾草/松绿/紫藤/墨棕）按顺序一一对应到
+         * 新色板（天青/深蓝/靛蓝/青绿/翠绿/紫/石板蓝灰/玫紫）；
+         * 用户自选过的颜色也会被覆盖（产品决定：保证界面整体协调），其它非色板值不动。
+         */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val remap = """
+                    CASE colorInt
+                        WHEN -4896469  THEN -14712880    -- 朱砂   B5492B → 天青  1F7FD0
+                        WHEN -3905985  THEN -15898444    -- 陶土   C4663F → 深蓝  0D68B4
+                        WHEN -3110340  THEN -11572272    -- 琥珀   D08A3C → 靛蓝  4F6BD0
+                        WHEN -4552146  THEN -15424629    -- 蜂蜜   BA8A2E → 青绿  14A38B
+                        WHEN -8746134  THEN -13920941    -- 鼠尾草 7A8B6A → 翠绿  2B9553
+                        WHEN -11572406 THEN -8234792     -- 松绿   4F6B4A → 紫    8258D8
+                        WHEN -7579014  THEN -10782058    -- 紫藤   8C5A7A → 石板蓝灰 5B7A96
+                        WHEN -9745873  THEN -4172161     -- 墨棕   6B4A2F → 玫紫  C0567F
+                        ELSE colorInt
+                    END
+                """.trimIndent()
+                db.execSQL("UPDATE habits SET colorInt = $remap")
+                db.execSQL("UPDATE anniversaries SET colorInt = $remap")
             }
         }
     }

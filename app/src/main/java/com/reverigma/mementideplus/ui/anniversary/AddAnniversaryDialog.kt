@@ -72,7 +72,7 @@ fun AddAnniversaryDialog(
 ) {
     var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "") }
     var iconName by remember(initial?.id) { mutableStateOf(initial?.iconName?.takeIf { it.isNotBlank() } ?: "cake") }
-    var color by remember(initial?.id) { mutableStateOf(initial?.colorInt ?: 0xFFC4663F.toInt()) }
+    var color by remember(initial?.id) { mutableStateOf(initial?.colorInt ?: 0xFF1F7FD0.toInt()) }
     var date by remember(initial?.id) { mutableStateOf(initial?.date ?: DateUtils.todayStr()) }
     var repeat by remember(initial?.id) { mutableStateOf(initial?.repeatType ?: REPEAT_YEARLY) }
     var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
@@ -115,8 +115,8 @@ fun AddAnniversaryDialog(
     }
 
     val colors = listOf(
-        0xFFC4663F, 0xFFB5492B, 0xFFD08A3C, 0xFFBA8A2E,
-        0xFF7A8B6A, 0xFF4F6B4A, 0xFF8C5A7A, 0xFF6B4A2F
+        0xFF1F7FD0, 0xFF0D68B4, 0xFF4F6BD0, 0xFF14A38B,
+        0xFF2B9553, 0xFF8258D8, 0xFF5B7A96, 0xFFC0567F
     ).map { it.toInt() }
     // 农历月/日下拉展开状态
     var lunarMonthMenu by remember { mutableStateOf(false) }

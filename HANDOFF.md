@@ -1,6 +1,6 @@
 # Mementide Plus — 交接文档
 
-> 最后更新：v0.5.52（分支 `main` 当前 HEAD；0.5.52 **尚未对外发布**）
+> 最后更新：v0.5.53（已发布到 Gitee，`latest.json` 指向 v0.5.53）
 > 上一任 agent 的交接说明。请从第 3、9 节开始读——**构建方式**和**踩过的坑**最容易浪费时间。
 
 ---
@@ -14,7 +14,7 @@
 | 语言/栈 | Kotlin + Jetpack Compose + Material 3、Hilt、Room、Navigation Compose |
 | applicationId | `com.reverigma.mementideplus` |
 | namespace | `com.reverigma.mementideplus` **v0.5.52 起两者一致** |
-| 当前版本 | versionCode **58** / versionName **0.5.52** |
+| 当前版本 | versionCode **59** / versionName **0.5.53** |
 | 构建 | `bash /home/dhx/dev/wsl-build.sh assembleRelease` |
 | 分发 | `C:\Users\yssy\WorkBuddy\test\MementidePlus\apk\MementidePlus-vX.Y.Z.apk` |
 | 发布 | Gitee（已用）；GitHub（未推，网络不通） |
@@ -35,8 +35,6 @@
 
 ## 2. 当前状态
 
-- v0.5.52 的改动此前长期是未提交 WIP，现已提交为 `main` 基线（只提交真实代码改动；
-  `.gitignore`/`LICENSE`/`README`/`gradlew*`/`build.gradle` 等纯 CRLF 噪音文件仍留在工作区未提交）
 - v0.5.52 相关提交（`git log --oneline` 看全部）：
 
 ```
@@ -45,8 +43,9 @@ c0fdf6a feat: 契约改为习惯强化模式，移除验证码/GPS 校验 (v0.5.
 375128c feat: 分享软件 + 修复 FileProvider authority 崩溃隐患 (v0.5.51)
 ```
 
-- Gitee 最新 Release：仍是 `v0.5.51`（含 APK）。**v0.5.52 未发布**，
-  `latest.json` 已回退为 `{"tag_name":"v0.5.51"}`，发布前别让它指向未上线版本。
+- v0.5.53 已发布到 Gitee（Release + APK 附件），`latest.json` 指向 `v0.5.53`
+- 仓库里 `.gitignore`/`LICENSE`/`README`/`gradlew*`/`build.gradle`/`settings.gradle`/
+  `gradle.properties`/`gradle/wrapper/*` 属于纯 CRLF 噪音改动，**一直不提交**
 
 ---
 
@@ -175,14 +174,21 @@ v0.5.50 起**只有「安卓原生（Material 3）」**，磨砂玻璃已废弃�
 - 主按钮 = `ActionButton`（M3 填充 `Button`，同提亮色）
 - 底栏 = `JournalDock`（M3 `NavigationBar`，选中指示器刻意改成 `primaryContainer`）
 - 背景 = 主题纯色（`paperBackgroundModifier()`）
+- 配色（`Theme.kt`，深色参考 Clash Verge）：
+  - 浅色 = 冷灰白页面底 `#F0F4F8` + 纯白卡片 + 天青蓝 `#0D68B4` 强调 + 近黑文字
+  - 深色 = 近黑 `#17181A` + 石墨卡片 `#212327` + 天青 `#35BDFF`，绿色只做成功态
+  - 浅色的启动底色同步在 `res/values/themes.xml`（改主背景色时别忘一起改，否则启动会闪一下旧色）
+  - 习惯 / 纪念日的默认色与可选色板是冷色系（默认 `#1F7FD0`），
+    定义在 `AddHabitDialog` / `AddAnniversaryDialog` / `Habit.kt` / `Anniversary.kt`；
+    **只改默认值，不回写已有数据**（老用户之前选的暖色保留，颜色存在 `colorInt` 列里）
 
 ---
 
 ## 6. 数据库与迁移（**别搞坏用户数据**）
 
-- Room，`AppDatabase` 当前 **version = 9**
-- 迁移：`MIGRATION_2_3 … MIGRATION_8_9`（都在 `AppDatabase.companion` 里，**手写**）
-- `DatabaseModule` 里注册：`addMigrations(..., MIGRATION_8_9)` + `fallbackToDestructiveMigration()`
+- Room，`AppDatabase` 当前 **version = 11**
+- 迁移：`MIGRATION_2_3 … MIGRATION_10_11`（都在 `AppDatabase.companion` 里，**手写**）
+- `DatabaseModule` 里注册：`addMigrations(..., MIGRATION_10_11)` + `fallbackToDestructiveMigration()`
   ⚠️ 有 destructive 兜底，**漏写迁移会静默清空用户数据**（所以务必手写并注册）
 - 已开启 schema 导出（`app/build.gradle` **顶层**）：
   ```groovy
@@ -193,7 +199,7 @@ v0.5.50 起**只有「安卓原生（Material 3）」**，磨砂玻璃已废弃�
 
 ---
 
-## 7. 最近改动历史（v0.5.45 → v0.5.52）
+## 7. 最近改动历史（v0.5.45 → v0.5.53）
 
 | 版本 | 内容 |
 |---|---|
@@ -205,12 +211,17 @@ v0.5.50 起**只有「安卓原生（Material 3）」**，磨砂玻璃已废弃�
 | v0.5.50 | **抛弃磨砂玻璃**，只留安卓原生；删除设置里的「界面风格」卡片；**失败率改为本地按打卡数据计算**（原来是打开文件管理器导入 JSON，而 App 根本没有导出功能） |
 | v0.5.51 | 新增「分享软件」（分享下载链接 / 分享已下载的安装包）；修复 `AchievementShare` 的 FileProvider authority 写错（**必崩**） |
 | v0.5.52 | 契约改版为「习惯强化模式」：必须绑定习惯、自定义每周次数、**删除验证码/GPS/参照物/作废逻辑**，打卡即习惯打卡；Room v9→v10；首页卡片内联契约状态；契约/打卡页改为全屏流程。**同时换新签名 + applicationId 改为 `com.reverigma.mementideplus`**。修：pending「放弃契约」无效、全屏页漏出底栏/FAB、全屏页无返回出口、已完成步骤无退出按钮、`activate()` 可重复冻结押金、设置页「分享安装包」按钮下载后不出现。创建不再给「建议押金」卡片（契约想建就建），改为底部一句按最近 30 天打卡数据生成的激励/警醒；押金支持自定义（1–100000）；首页打卡不再有勾选框/对勾，整张卡片点一下即打卡（再点撤销），已打卡用名称划线与置灰表示；今日页 FAB 直接新建习惯，契约入口统一为习惯 ⋮ 菜单的「升级为契约」；取消/放弃契约成功后在首页弹一句嘲讽 Toast（冷静期取消 1 句、7 天后放弃 2 句；同阶段历史撤回次数越多文案越狠：1 次温和 → 2–3 次点名次数 → ≥4 次最狠。次数由 `contracts` 里 `verdictAt` 与 `coolEndAt` 比较统计，无需新字段）；删除习惯时若仍挂着 cooling/pending/active 契约则拒绝删除并嘲讽（高级模式同样无效），必须先取消契约降回普通习惯；同理，存在未结束契约时「恢复备份」也会被拒绝（防止用旧备份覆盖掉契约）。另：每日提醒改为按数据生成文案（契约剩余天数 > 快断的连续天数 > 昨天漏打 > 默认），并附带最多 3 个「顺手打卡」通知按钮（有进行中契约时写证据，否则写习惯记录）；契约履历弹窗顶部新增「累计撤回：冷静期 N 次 · 冷静期后 M 次」 |
+| v0.5.53 | **浅色主题改为冷白控制台**（Clash Verge 风格：页面 `#F0F4F8` 冷灰白 + 纯白卡片 + 天青蓝 `#0D68B4` 强调，文字近黑；启动底色同步 `themes.xml`）。习惯/纪念日默认色与可选色板换成冷色系（默认 `#1F7FD0`），**Room v10→v11 把旧暖色板一律刷成新冷色板（用户自选的颜色也覆盖）**。契约创建页「每周最低打卡次数」由 1–7 胶囊改为滑动条（原胶囊行溢出，6/7 次显示不出来也点不到） |
 
 ---
 
 ## 8. 已知问题 / 待办
 
-### 8.1 已在设备上验证过的点（v0.5.52）
+### 8.1 已在设备上验证过的点（v0.5.52 / v0.5.53）
+
+- v0.5.53：浅色主题渲染正常（冷灰白底 + 白卡片 + 蓝 FAB/底栏选中）；**Room v10→v11 迁移实测生效**
+  （`PRAGMA user_version=11`，朱砂 `-4896469`→天青 `-14712880`，陶土 `-3905985`→深蓝 `-15898444`，
+  数据未丢，未触发 destructive 兜底）
 
 - 安装/启动/首页渲染正常（新包名、新证书 `de6e4dc2…`、versionCode 58）
 - 契约创建全流程（名称→押金→公益→协议→DONE），DONE 步骤有「完成」按钮可回首页
@@ -267,6 +278,14 @@ v0.5.50 起**只有「安卓原生（Material 3）」**，磨砂玻璃已废弃�
   没有时按钮不显示是正常行为
 - `ContractListScreen` / `ContractListViewModel` 自 v0.5.52 起已无人调用（契约管理并入首页），
   属死代码，下次清理可删
+- **应用内更新必然触发「安装未知应用」权限与厂商红色警告**（Android 8+ 对非商店 APK 的硬限制）。
+  现状：`SettingsScreen` 在 `canRequestPackageInstalls()` 为 false 时跳
+  `Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES`，授权后 `installDownloadedApk()` 唤起系统安装器；
+  小米/OPPO/vivo 等 ROM 在设置页和安装器各弹一次红警。此环节**无法在应用内绕过**——
+  即便移除 `REQUEST_INSTALL_PACKAGES` 改走浏览器下载，安装时系统照样警告（APK 非商店来源）。
+  彻底消除只能上架应用商店。**决策（2026-11-17）：暂不改实现，仅记录**；将来要处理时三条路：
+  ① 安装前加「自签名应用、系统提示属正常」说明；② 改为浏览器/Gitee 下载页（移除安装权限）；
+  ③ 上架国内应用商店。
 
 ---
 

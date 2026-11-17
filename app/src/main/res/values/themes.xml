@@ -1,10 +1,10 @@
 <resources>
-    <!-- Compose 自行用 MaterialTheme，这里只提供无 ActionBar 载体 + 系统栏配色（跟随浅色米纸主题） -->
+    <!-- Compose 自行用 MaterialTheme，这里只提供无 ActionBar 载体 + 系统栏配色（跟随浅色冷白主题） -->
     <style name="Theme.Mementide" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FFF6EFDF</item>
-        <item name="android:navigationBarColor">#FFF6EFDF</item>
+        <item name="android:statusBarColor">#FFF0F4F8</item>
+        <item name="android:navigationBarColor">#FFF0F4F8</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:windowBackground">#FFF6EFDF</item>
+        <item name="android:windowBackground">#FFF0F4F8</item>
     </style>
 </resources>
