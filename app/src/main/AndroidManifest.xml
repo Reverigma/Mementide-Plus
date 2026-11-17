@@ -43,6 +43,11 @@
             android:name="com.reverigma.mementideplus.reminder.ReminderReceiver"
             android:exported="false" />
 
+        <!-- 每日提醒通知里的「顺手打卡」按钮 -->
+        <receiver
+            android:name="com.reverigma.mementideplus.reminder.QuickCheckReceiver"
+            android:exported="false" />
+
         <receiver
             android:name="com.reverigma.mementideplus.reminder.BootReceiver"
             android:exported="false">

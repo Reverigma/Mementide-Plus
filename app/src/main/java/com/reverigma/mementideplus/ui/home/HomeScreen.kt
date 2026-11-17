@@ -613,11 +613,26 @@ private fun HabitCard(
 
     // 契约履历弹窗
     if (showHistory) {
+        // 撤回次数：取消时刻早于冷静期结束 = 冷静期内撤回；否则 = 熬过冷静期后放弃
+        val coolingWithdraws = item.contractHistory.count {
+            it.status == CONTRACT_CANCELLED && it.verdictAt > 0 && it.verdictAt < it.coolEndAt
+        }
+        val lateWithdraws = item.contractHistory.count {
+            it.status == CONTRACT_CANCELLED && it.verdictAt > 0 && it.verdictAt >= it.coolEndAt
+        }
         AlertDialog(
             onDismissRequest = { showHistory = false },
             title = { Text("契约履历") },
             text = {
                 Column {
+                    if (coolingWithdraws + lateWithdraws > 0) {
+                        Text(
+                            "累计撤回：冷静期 $coolingWithdraws 次 · 冷静期后 $lateWithdraws 次",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     item.contractHistory.forEach { c ->
                         val verdict = if (c.verdictAt > 0) " · ${DateUtils.fromEpochMillis(c.verdictAt)}" else ""
                         Text(
