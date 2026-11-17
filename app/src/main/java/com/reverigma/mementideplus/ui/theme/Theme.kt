@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 /*
  * 复古纸质/手账风格（Retro Paper / Journal）M3 色板：
  * - 浅色：米色纸底 + 纸白卡片 + 墨褐文字 + 朱砂「印章」主色 + 鼠尾草绿/蜂蜜佐色
- * - 深色：深夜牛皮纸底 + 深卡纸卡片 + 淡米文字 + 暖橘主色
+ * - 深色：近黑中性灰界面 + 石墨卡片 + 天青强调（Clash Verge 式控制台配色），文字冷白
  * - 打卡像盖邮戳（主色），卡片用描边 + 柔和阴影（纸卡质感），大圆角更圆润
  */
 
@@ -63,45 +63,45 @@ private val SurfaceContainer = Color(0xFFF2E9D6)
 private val SurfaceContainerHigh = Color(0xFFECDFC8)
 private val SurfaceContainerHighest = Color(0xFFE4D3B8)
 
-// 深色（深夜纸／炭黑）：中性深灰底，陶土/鼠尾草/灰玫瑰点缀（去黄，避免"屎黄"感）
-private val DarkPrimary = Color(0xFFC57B52)        // 陶土
-private val DarkOnPrimary = Color(0xFF2A170D)
-private val DarkPrimaryContainer = Color(0xFF5C3D26)
-private val DarkOnPrimaryContainer = Color(0xFFF1D9BE)
+// 深色（近黑中性灰 + 天青强调，参考 Clash Verge 的控制台配色）：冷调炭黑底、石墨卡片、细描边，天青主色负责按钮/选中态，绿色只做成功态
+private val DarkPrimary = Color(0xFF35BDFF)        // 天青（按钮 / FAB / 选中）
+private val DarkOnPrimary = Color(0xFF04141F)
+private val DarkPrimaryContainer = Color(0xFF0F3A4F)
+private val DarkOnPrimaryContainer = Color(0xFFB6E7FF)
 
-private val DarkSecondary = Color(0xFF8FA07D)      // 鼠尾草
-private val DarkOnSecondary = Color(0xFF22291B)
-private val DarkSecondaryContainer = Color(0xFF3A4432)
-private val DarkOnSecondaryContainer = Color(0xFFD6E0C6)
+private val DarkSecondary = Color(0xFF8C9BAA)      // 石板灰蓝（次要信息）
+private val DarkOnSecondary = Color(0xFF0E1620)
+private val DarkSecondaryContainer = Color(0xFF2A333C)
+private val DarkOnSecondaryContainer = Color(0xFFD3DEE8)
 
-private val DarkTertiary = Color(0xFFD9A85C)       // 暖蜂蜜（原灰玫瑰 B98F86，丢了浅色的蜜黄强调）
-private val DarkOnTertiary = Color(0xFF3A2A0C)
-private val DarkTertiaryContainer = Color(0xFF54401C)
-private val DarkOnTertiaryContainer = Color(0xFFF0DDB4)
+private val DarkTertiary = Color(0xFF4ADE80)       // 成功绿（沿用参考图里的对勾色）
+private val DarkOnTertiary = Color(0xFF04240F)
+private val DarkTertiaryContainer = Color(0xFF16351F)
+private val DarkOnTertiaryContainer = Color(0xFFBBF7D0)
 
-private val DarkError = Color(0xFFDD7A61)
-private val DarkOnError = Color(0xFF3A1C12)
-private val DarkErrorContainer = Color(0xFF6E3A2E)
-private val DarkOnErrorContainer = Color(0xFFF4CBC0)
+private val DarkError = Color(0xFFFF6B6B)
+private val DarkOnError = Color(0xFF2A0A0A)
+private val DarkErrorContainer = Color(0xFF40201F)
+private val DarkOnErrorContainer = Color(0xFFFFD5D0)
 
-private val DarkBackground = Color(0xFF231F1A)     // 暖调深纸（原中性炭黑 1D1C1A，与浅色米纸身份不一致）
-private val DarkOnBackground = Color(0xFFE4DCCE)
-private val DarkSurface = Color(0xFF2B2620)
-private val DarkOnSurface = Color(0xFFE4DCCE)
-private val DarkSurfaceVariant = Color(0xFF3A342C)
-private val DarkOnSurfaceVariant = Color(0xFFB3AA98)
-private val DarkOutline = Color(0xFF7A7263)        // 3.58:1（原 1.92）
-private val DarkOutlineVariant = Color(0xFF514A3F)
-private val DarkInverseSurface = Color(0xFFE4DCCE)
-private val DarkInverseOnSurface = Color(0xFF2E2822)
-private val DarkInversePrimary = Color(0xFFB26A42)
+private val DarkBackground = Color(0xFF17181A)     // 近黑页面底
+private val DarkOnBackground = Color(0xFFE7E9EC)
+private val DarkSurface = Color(0xFF212327)        // 石墨卡片
+private val DarkOnSurface = Color(0xFFE7E9EC)
+private val DarkSurfaceVariant = Color(0xFF2A2D31)
+private val DarkOnSurfaceVariant = Color(0xFF9CA3AA)
+private val DarkOutline = Color(0xFF6B737D)        // 3.0:1（输入框/可交互描边）
+private val DarkOutlineVariant = Color(0xFF33383E) // 分隔线 / 卡片描边
+private val DarkInverseSurface = Color(0xFFE7E9EC)
+private val DarkInverseOnSurface = Color(0xFF1B1C1F)
+private val DarkInversePrimary = Color(0xFF0A6E9E)
 private val DarkSurfaceTint = DarkPrimary
 
-private val DarkSurfaceContainerLowest = Color(0xFF1D1A16)
-private val DarkSurfaceContainerLow = Color(0xFF272219)
-private val DarkSurfaceContainer = Color(0xFF2E2822)
-private val DarkSurfaceContainerHigh = Color(0xFF37312A)
-private val DarkSurfaceContainerHighest = Color(0xFF423B32)
+private val DarkSurfaceContainerLowest = Color(0xFF131416)
+private val DarkSurfaceContainerLow = Color(0xFF1B1C1F)
+private val DarkSurfaceContainer = Color(0xFF212327)
+private val DarkSurfaceContainerHigh = Color(0xFF26292D)
+private val DarkSurfaceContainerHighest = Color(0xFF2D3035)
 
 private val LightColorScheme = lightColorScheme(
     primary = Primary,
