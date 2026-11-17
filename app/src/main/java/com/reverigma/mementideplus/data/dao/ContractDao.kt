@@ -37,6 +37,14 @@ interface ContractDao {
     @Query("SELECT * FROM contracts ORDER BY createdAt DESC")
     suspend fun getAll(): List<Contract>
 
+    /** 冷静期内取消的次数（取消时刻早于冷静期结束） */
+    @Query("SELECT COUNT(*) FROM contracts WHERE status = 'cancelled' AND verdictAt > 0 AND verdictAt < coolEndAt")
+    suspend fun countCancelledInCooling(): Int
+
+    /** 熬过冷静期后放弃的次数（取消时刻不早于冷静期结束） */
+    @Query("SELECT COUNT(*) FROM contracts WHERE status = 'cancelled' AND verdictAt > 0 AND verdictAt >= coolEndAt")
+    suspend fun countCancelledAfterCooling(): Int
+
     @Query("DELETE FROM contracts")
     suspend fun deleteAll()
 }

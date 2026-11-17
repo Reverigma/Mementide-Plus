@@ -29,6 +29,12 @@ class ContractRepository @Inject constructor(
 ) {
     fun contracts(): Flow<List<Contract>> = dao.observeAll()
 
+    /** 历史撤回次数：用于按次数加码嘲讽 */
+    data class CancelStats(val inCooling: Int, val afterCooling: Int)
+
+    suspend fun cancelStats(): CancelStats =
+        CancelStats(dao.countCancelledInCooling(), dao.countCancelledAfterCooling())
+
     /**
      * 创建契约。约束：一个习惯同时最多一个非终态契约（cooling/pending/active）。
      * 若该习惯已有非终态契约则拒绝（返回 false）。
