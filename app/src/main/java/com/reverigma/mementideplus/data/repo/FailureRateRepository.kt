@@ -57,13 +57,4 @@ class FailureRateRepository @Inject constructor(
         val rate = if (expected >= 7.0) (1.0 - actual / expected).coerceIn(0.0, 1.0) else null
         return FailureRateResult(rate, actual, expected, days)
     }
-
-    companion object {
-        /** 失败率越高 → 建议押金越高（100 / 200 / 500） */
-        fun suggestDeposit(rate: Double): Int = when {
-            rate < 0.20 -> 100
-            rate < 0.50 -> 200
-            else -> 500
-        }
-    }
 }

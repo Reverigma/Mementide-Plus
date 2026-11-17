@@ -27,6 +27,20 @@ class EvidenceRepository @Inject constructor(
 ) {
     fun records(contractId: String): Flow<List<EvidenceRecord>> = evidenceDao.observeByContract(contractId)
 
+    /** 今天是否已打卡 */
+    suspend fun hasToday(contractId: String): Boolean =
+        evidenceDao.getByDate(contractId, DateUtils.todayStr()) != null
+
+    /** 取消今天的打卡：删掉今日记录，并同步移除关联习惯今天的打卡 */
+    suspend fun undoToday(contractId: String) {
+        val today = DateUtils.todayStr()
+        evidenceDao.deleteByDate(contractId, today)
+        val contract = contractDao.getById(contractId)
+        if (contract != null && contract.linkedHabitId.isNotBlank()) {
+            habitRecordDao.delete(contract.linkedHabitId, today)
+        }
+    }
+
     /**
      * 提交一次打卡。
      * @param photoPath 可选图片本地路径（空=无图）

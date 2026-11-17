@@ -32,6 +32,10 @@ interface EvidenceDao {
     @Query("DELETE FROM evidence_records WHERE contractId = :contractId")
     suspend fun deleteByContract(contractId: String)
 
+    /** 取消当天打卡：删掉该契约当天的记录 */
+    @Query("DELETE FROM evidence_records WHERE contractId = :contractId AND date = :date")
+    suspend fun deleteByDate(contractId: String, date: String)
+
     @Query("DELETE FROM evidence_records")
     suspend fun deleteAll()
 }

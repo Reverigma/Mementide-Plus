@@ -159,6 +159,16 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** 卡片上的契约打卡勾选：已打卡则撤销，否则直接打勾（等价于无图无备注的打卡） */
+    fun toggleContractCheckin(contractId: String) {
+        viewModelScope.launch {
+            if (evidenceRepo.hasToday(contractId)) evidenceRepo.undoToday(contractId)
+            else evidenceRepo.submit(contractId)
+            refresh()
+            HabitWidgetProvider.updateAll(appContext)
+        }
+    }
+
     fun toggleToday(habit: Habit) {
         viewModelScope.launch {
             val today = DateUtils.todayStr()

@@ -155,7 +155,14 @@ fun HomeScreen(
                         showAdvanced = advancedMode,
                         posterEnabled = posterTap,
                         onPoster = { habitPoster = item },
-                        onToggle = { viewModel.toggleToday(item.habit) },
+                        onToggle = {
+                            val c = item.activeContract
+                            if (c != null && c.status == CONTRACT_ACTIVE) {
+                                viewModel.toggleContractCheckin(c.id)
+                            } else {
+                                viewModel.toggleToday(item.habit)
+                            }
+                        },
                         onBackfill = { habitToBackfill = item.habit },
                         onEdit = { habitToEdit = item.habit },
                         onDelete = { habitToDelete = item.habit },
@@ -460,27 +467,28 @@ private fun HabitCard(
                         maxLines = 1,
                         softWrap = false
                     )
-                    if (activeContract != null) {
-                        val c = activeContract
-                        val contractText = when (c.status) {
-                            CONTRACT_COOLING -> "· 冷静期中"
-                            CONTRACT_PENDING_CONFIRM -> "· 待二次确认"
-                            CONTRACT_ACTIVE -> "· 剩余 ${ContractEngine.daysLeft(c, System.currentTimeMillis())} 天 · 押金 ${c.depositAmount} 元 · 缺席 ${c.missedWeeks} 周"
-                            else -> ""
-                        }
-                        if (contractText.isNotEmpty()) {
-                            Text(
-                                contractText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (c.status == CONTRACT_PENDING_CONFIRM) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                }
+                if (activeContract != null) {
+                    val c = activeContract
+                    val contractText = when (c.status) {
+                        CONTRACT_COOLING -> "冷静期中"
+                        CONTRACT_PENDING_CONFIRM -> "待二次确认"
+                        CONTRACT_ACTIVE -> "剩余 ${ContractEngine.daysLeft(c, System.currentTimeMillis())} 天 · 押金 ${c.depositAmount} 元 · 缺席 ${c.missedWeeks} 周"
+                        else -> ""
+                    }
+                    if (contractText.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            contractText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (c.status == CONTRACT_PENDING_CONFIRM) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
-            // 打卡控件：有非终态契约时替换为契约状态按钮，否则保留 Checkbox
+            // 打卡控件：有进行中契约时勾选即契约打卡（与习惯一致），否则普通 Checkbox
             if (activeContract != null) {
                 val c = activeContract
                 when (c.status) {
@@ -489,14 +497,11 @@ private fun HabitCard(
                         text = "确认开始契约",
                         icon = null
                     )
-                    CONTRACT_ACTIVE -> {
-                        if (item.doneToday) {
-                            ActionButton(onClick = {}, text = "已打卡 ✓", enabled = false, icon = null)
-                        } else {
-                            ActionButton(onClick = onSubmitEvidence, text = "今日打卡", icon = null)
-                        }
-                    }
-                    CONTRACT_COOLING -> { /* 冷静期：隐藏打卡入口，可通过菜单取消 */ }
+                    CONTRACT_ACTIVE -> Checkbox(
+                        checked = item.doneToday,
+                        onCheckedChange = { onToggle() }
+                    )
+                    CONTRACT_COOLING -> { /* 冷静期：未开始，不显示打卡入口，可通过菜单取消 */ }
                     else -> { /* 终态契约不进入 activeContract，兜底留空 */ }
                 }
             } else {
@@ -563,6 +568,10 @@ private fun HabitCard(
                         )
                     }
                     if (activeContract?.status == CONTRACT_ACTIVE) {
+                        DropdownMenuItem(
+                            text = { Text("打卡附图片/备注") },
+                            onClick = { menuOpen = false; onSubmitEvidence() }
+                        )
                         DropdownMenuItem(
                             text = { Text("认输捐款") },
                             onClick = { menuOpen = false; onSurrenderContract() }

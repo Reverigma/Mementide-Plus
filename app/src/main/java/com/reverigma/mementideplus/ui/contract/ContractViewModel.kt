@@ -38,8 +38,7 @@ data class ContractDraft(
     val depositAmount: Int = 100,
     val charities: List<Charity> = emptyList(),
     val agreed: Boolean = false,
-    val contractId: String? = null,
-    val suggestedDeposit: Int? = null
+    val contractId: String? = null
 )
 
 @HiltViewModel
@@ -59,15 +58,13 @@ class ContractViewModel @Inject constructor(
 
     fun setName(v: String) { _draft.value = _draft.value.copy(name = v) }
     fun setMinWeekly(n: Int) { _draft.value = _draft.value.copy(minWeeklySubmits = n.coerceIn(1, 7)) }
-    fun setAmount(amount: Int) { _draft.value = _draft.value.copy(depositAmount = amount) }
+    fun setAmount(amount: Int) { _draft.value = _draft.value.copy(depositAmount = amount.coerceIn(1, 100_000)) }
     fun setAgreed(a: Boolean) { _draft.value = _draft.value.copy(agreed = a) }
 
-    /** 加载失败率参考 */
+    /** 加载最近 30 天打卡数据，仅用于创建页底部的激励/警醒提示 */
     fun loadInit() {
         viewModelScope.launch {
-            val r = failureRepo.recent(30)
-            _failureRate.value = r
-            _draft.value = _draft.value.copy(suggestedDeposit = r.rate?.let { FailureRateRepository.suggestDeposit(it) })
+            _failureRate.value = failureRepo.recent(30)
         }
     }
 
@@ -78,11 +75,6 @@ class ContractViewModel @Inject constructor(
     fun startWithHabit(habitId: String, name: String) {
         if (habitId.isBlank()) return
         _draft.value = _draft.value.copy(linkedHabitId = habitId, name = name, nameLocked = true)
-    }
-
-    /** 采用建议押金 */
-    fun applySuggestedDeposit() {
-        _draft.value.suggestedDeposit?.let { sug -> _draft.value = _draft.value.copy(depositAmount = sug) }
     }
 
     /** 进入公益机构步骤：从池中随机抽2个 */

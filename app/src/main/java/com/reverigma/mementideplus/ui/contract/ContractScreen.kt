@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.data.model.DEPOSIT_OPTIONS
-import com.reverigma.mementideplus.data.repo.FailureRateRepository
 import com.reverigma.mementideplus.data.repo.FailureRateResult
 import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.AppCard
@@ -94,15 +93,17 @@ fun ContractScreen(
                     onName = viewModel::setName,
                     nameLocked = d.nameLocked,
                     minWeekly = d.minWeeklySubmits,
-                    onMinWeekly = viewModel::setMinWeekly,
-                    rate = rate,
-                    deposit = d.depositAmount,
-                    onApplySuggested = viewModel::applySuggestedDeposit
+                    onMinWeekly = viewModel::setMinWeekly
                 )
                 ContractStep.DEPOSIT -> DepositStep(amount = d.depositAmount, onAmount = viewModel::setAmount)
                 ContractStep.CHARITY -> CharityStep(charities = d.charities)
                 ContractStep.AGREE -> AgreeStep(agreed = d.agreed, onAgreed = viewModel::setAgreed)
                 ContractStep.DONE -> DoneStep(contractId = d.contractId)
+            }
+
+            // 最下方：根据过往打卡记录给一句激励 / 警醒（仅第一步显示）
+            if (d.step == ContractStep.GOAL) {
+                MotivationHint(rate)
             }
         }
 
@@ -140,10 +141,7 @@ private fun GoalStep(
     onName: (String) -> Unit,
     nameLocked: Boolean,
     minWeekly: Int,
-    onMinWeekly: (Int) -> Unit,
-    rate: FailureRateResult?,
-    deposit: Int,
-    onApplySuggested: () -> Unit
+    onMinWeekly: (Int) -> Unit
 ) {
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
@@ -174,44 +172,31 @@ private fun GoalStep(
             }
         }
     }
+}
 
-    // 失败率：由本机最近 30 天的打卡数据算出，作为建议押金的参考
-    AppCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
-            Text("参考你的打卡记录", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            val r = rate
-            val fr = r?.rate
-            if (fr == null) {
-                Text(
-                    "打卡数据还不够（不足一周），暂时无法估算失败率。继续创建也可以。",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            } else {
-                val sug = FailureRateRepository.suggestDeposit(fr)
-                Text(
-                    "最近 ${r.windowDays} 天：应打卡 ${r.expected.toInt()} 次，实际 ${r.actual} 次",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "自律失败率 ${(fr * 100).toInt()}% → 建议押金 $sug 元",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.height(10.dp))
-                ActionButton(
-                    onClick = onApplySuggested,
-                    text = if (deposit == sug) "已采用建议押金 $sug 元" else "采用建议押金 $sug 元",
-                    enabled = deposit != sug
-                )
-            }
-        }
+/** 依据最近 30 天打卡数据给一句短提示（数据不足时说句轻的） */
+@Composable
+private fun MotivationHint(rate: FailureRateResult?) {
+    val days = rate?.windowDays ?: 30
+    val r = rate?.rate
+    val text = when {
+        r == null -> "记录还不多，先跑起来——完成比完美重要。"
+        r <= 0.2 -> "最近 $days 天你几乎都做到了，这次也稳住。"
+        r <= 0.5 -> "最近 $days 天完成得还不错，别在最后一周松劲。"
+        else -> "最近 $days 天有 ${(r * 100).toInt()}% 的日子没做到，这次把目标定小一点更容易坚持。"
     }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (r != null && r > 0.5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
+    )
 }
 
 @Composable
 private fun DepositStep(amount: Int, onAmount: (Int) -> Unit) {
+    // 输入框文本与金额双向同步：点快捷胶囊时 reset
+    var text by remember(amount) { mutableStateOf(amount.toString()) }
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Text("押金金额", style = MaterialTheme.typography.titleMedium)
@@ -223,6 +208,19 @@ private fun DepositStep(amount: Int, onAmount: (Int) -> Unit) {
                     ClickablePill(text = "$a 元", selected = amount == a, onClick = { onAmount(a) })
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = text,
+                onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(6)
+                    text = digits
+                    digits.toIntOrNull()?.let(onAmount)
+                },
+                label = { Text("自定义金额（元）") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
