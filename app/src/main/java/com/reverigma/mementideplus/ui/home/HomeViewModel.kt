@@ -41,6 +41,8 @@ data class HabitItem(
     val streak: Int,
     val totalDone: Int = 0,
     val thisWeekDone: Int = 0,
+    /** 该习惯已打卡的日期集合（供契约补录对话框判断哪些天可撤回） */
+    val doneDates: Set<String> = emptySet(),
     /** 该习惯当前的非终态契约（最多一个，null=无进行中契约） */
     val activeContract: Contract? = null,
     /** 该习惯的已结束契约履历（按 verdictAt 倒序，可为空） */
@@ -109,6 +111,7 @@ class HomeViewModel @Inject constructor(
                 streak = DateUtils.currentStreak(doneDates, today),
                 totalDone = doneDates.size,
                 thisWeekDone = doneDates.count { it >= mon },
+                doneDates = doneDates,
                 activeContract = cs.firstOrNull { it.status in ACTIVE_CONTRACT_STATUSES },
                 contractHistory = cs.filter { it.status in TERMINAL_CONTRACT_STATUSES }
             )
@@ -128,15 +131,15 @@ class HomeViewModel @Inject constructor(
     /** 契约还在时点删除 → 不删，只嘲讽；必须先去取消契约降回普通习惯 */
     private fun deleteBlockedTaunt(status: String): String = when (status) {
         CONTRACT_COOLING -> listOf(
-            "删得挺快。可惜它在冷静期——冷静期不是删除期。先取消契约，降回普通习惯，再删。",
+            "删得挺快。可惜它在冷静期——冷静期不是删除期。先认输，降回普通习惯，再删。",
             "想绕过去？这个习惯正被契约钉着。冷静期内删除无效，先去取消。"
         )
         CONTRACT_PENDING_CONFIRM -> listOf(
-            "熬过 7 天，不能当没发生过。想删？先取消契约，把它降回普通习惯。",
+            "熬过 7 天，不能当没发生过。想删？先认输，把它降回普通习惯。",
             "契约还在，删除键就装死。先取消，再删。"
         )
         else -> listOf(
-            "进行中的契约不吃删除这一套。要退出请走：取消契约 → 降回普通习惯 → 再删。",
+            "进行中的契约不吃删除这一套。要退出请走：认输 → 降回普通习惯 → 再删。",
             "删不掉的。它现在是契约，不是习惯。先取消，再说。"
         )
     }.random()
@@ -252,6 +255,19 @@ class HomeViewModel @Inject constructor(
     /** 补录 / 撤销某一天的打卡；可指定打卡时间（epoch millis） */
     fun setDoneForDate(habitId: String, date: String, done: Boolean, timestamp: Long = System.currentTimeMillis()) {
         viewModelScope.launch {
+            val active = contractRepo.activeForHabit(habitId)
+            if (active != null) {
+                // 契约只许往回撤，不许往前补：否则「严格」就成了摆设。
+                if (done) {
+                    _taunt.value = "契约不接受补录。漏掉的那天就是漏掉了——这才是契约。"
+                    return@launch
+                }
+                if (date >= DateUtils.todayStr()) {
+                    _taunt.value = "今天还没过完，撤销请直接点卡片。契约不接受提前改写。"
+                    return@launch
+                }
+                evidenceRepo.undo(active.id, date)
+            }
             repo.setDone(habitId, date, done, timestamp)
             refresh()
         }

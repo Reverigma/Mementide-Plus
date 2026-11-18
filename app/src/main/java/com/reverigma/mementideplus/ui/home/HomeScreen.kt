@@ -3,6 +3,7 @@ package com.reverigma.mementideplus.ui.home
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -10,7 +11,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +47,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -62,22 +71,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverigma.mementideplus.R
 import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
 import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
 import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
@@ -94,12 +113,16 @@ import com.reverigma.mementideplus.ui.components.HabitIcon
 import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.ui.components.PosterDialog
 import com.reverigma.mementideplus.ui.home.dialogs.BackfillDateDialog
+import com.reverigma.mementideplus.ui.home.dialogs.ContractPaperSheet
+import com.reverigma.mementideplus.ui.home.dialogs.SurrenderContractDialog
 import com.reverigma.mementideplus.util.AchievementCardGenerator
 import com.reverigma.mementideplus.util.AchievementShare
 import com.reverigma.mementideplus.util.CertificateGenerator
 import com.reverigma.mementideplus.util.DateUtils
 import com.reverigma.mementideplus.util.ImageStore
 import com.reverigma.mementideplus.util.rememberMaterialIconBitmap
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -117,6 +140,9 @@ fun HomeScreen(
     var habitToEdit by remember { mutableStateOf<Habit?>(null) }
     var habitToDelete by remember { mutableStateOf<Habit?>(null) }
     var habitPoster by remember { mutableStateOf<HabitItem?>(null) }
+    var contractSheetFor by remember { mutableStateOf<HabitItem?>(null) }
+    var surrenderFor by remember { mutableStateOf<HabitItem?>(null) }
+    var historyFor by remember { mutableStateOf<HabitItem?>(null) }
 
     // 回前台/跨天时按最新日期刷新（今天/周一起点变化）
     OnResumeRefresh(onResume = viewModel::refresh)
@@ -177,20 +203,12 @@ fun HomeScreen(
                         onBackfill = { habitToBackfill = item.habit },
                         onEdit = { habitToEdit = item.habit },
                         onDelete = { habitToDelete = item.habit },
-                        onMoveTop = { viewModel.moveHabitToTop(item.habit) },
-                        onMoveUp = { viewModel.moveHabitUp(item.habit) },
-                        onMoveDown = { viewModel.moveHabitDown(item.habit) },
                         onActivateContract = { viewModel.activateContract(item.activeContract?.id.orEmpty()) },
-                        onCancelContract = {
-                            val c = item.activeContract
-                            viewModel.cancelContract(
-                                id = c?.id.orEmpty(),
-                                wasCooling = c?.status == CONTRACT_COOLING
-                            )
-                        },
-                        onSurrenderContract = { viewModel.surrenderContract(item.activeContract?.id.orEmpty()) },
+                        onCancelContract = { surrenderFor = item },
                         onSubmitEvidence = { item.activeContract?.let { onSubmitEvidence(it.id) } },
-                        onStartContractForHabit = { onStartContractForHabit(item.habit.id, item.habit.name) }
+                        onStartContractForHabit = { onStartContractForHabit(item.habit.id, item.habit.name) },
+                        onOpenContract = { contractSheetFor = item },
+                        onHistory = { historyFor = item }
                     )
                 }
             }
@@ -210,6 +228,8 @@ fun HomeScreen(
     if (habitToBackfill != null) {
         BackfillDateDialog(
             habit = habitToBackfill!!,
+            contractActive = state.items.firstOrNull { it.habit.id == habitToBackfill!!.id }?.activeContract != null,
+            doneDates = state.items.firstOrNull { it.habit.id == habitToBackfill!!.id }?.doneDates ?: emptySet(),
             onDismiss = { habitToBackfill = null },
             onConfirm = { date, done, timestamp ->
                 viewModel.setDoneForDate(habitToBackfill!!.id, date, done, timestamp)
@@ -230,6 +250,61 @@ fun HomeScreen(
             },
             dismissButton = { TextButton(onClick = { habitToDelete = null }) { Text("取消") } }
         )
+    }
+
+    // 长按已立契的卡片 → 契约纸
+    contractSheetFor?.let { item ->
+        val c = item.activeContract
+        if (c != null) {
+            ContractPaperSheet(
+                habit = item.habit,
+                contract = c,
+                doneDates = item.doneDates,
+                onDismiss = { contractSheetFor = null },
+                onSubmitEvidence = {
+                    contractSheetFor = null
+                    onSubmitEvidence(c.id)
+                },
+                onCancel = {
+                    contractSheetFor = null
+                    surrenderFor = item
+                },
+                onHistory = {
+                    contractSheetFor = null
+                    historyFor = item
+                }
+            )
+        } else {
+            contractSheetFor = null
+        }
+    }
+
+    // 认输：待确认=撤销、冷静期=退押金记一笔、进行中=押金捐出；三者共用一个入口
+    surrenderFor?.let { item ->
+        val c = item.activeContract
+        if (c != null) {
+            SurrenderContractDialog(
+                habitName = item.habit.name,
+                status = c.status,
+                depositAmount = c.depositAmount,
+                onDismiss = { surrenderFor = null },
+                onConfirm = {
+                    surrenderFor = null
+                    if (c.status == CONTRACT_ACTIVE) {
+                        viewModel.surrenderContract(c.id)
+                    } else {
+                        viewModel.cancelContract(id = c.id, wasCooling = c.status == CONTRACT_COOLING)
+                    }
+                }
+            )
+        } else {
+            surrenderFor = null
+        }
+    }
+
+    // 契约履历
+    historyFor?.let { item ->
+        ContractHistoryDialog(item = item, onDismiss = { historyFor = null })
     }
 
     // 打卡成就海报预览
@@ -387,28 +462,21 @@ private fun HabitCard(
     onBackfill: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onMoveTop: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onActivateContract: () -> Unit,
     onCancelContract: () -> Unit,
-    onSurrenderContract: () -> Unit,
     onSubmitEvidence: () -> Unit,
-    onStartContractForHabit: () -> Unit
+    onStartContractForHabit: () -> Unit,
+    onOpenContract: () -> Unit,
+    onHistory: () -> Unit
 ) {
     val h = item.habit
     val tint = Color(h.colorInt)
     val activeContract = item.activeContract
-    var showHistory by remember { mutableStateOf(false) }
-    var certText by remember { mutableStateOf<String?>(null) }
-    // 按压手感：按下轻微缩小，抬手弹性回弹
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "cardScale"
-    )
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    // 长按进度：按住 500ms 描边合拢，中途松手就退回，按满震动
+    val holdProgress = remember { Animatable(0f) }
+    val contractColor = MaterialTheme.colorScheme.primary
     // 打卡弹跳：只在「本次组合期间由未打卡变为已打卡」时触发一次。
     // lastDone 记录上一个状态；切页/滚动回来重新组合时 lastDone 初始为当前值，不会误弹。
     val popScale = remember { Animatable(1f) }
@@ -424,34 +492,84 @@ private fun HabitCard(
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer {
+                val shrink = 1f - 0.025f * holdProgress.value
+                scaleX = shrink
+                scaleY = shrink
+            }
+            .then(
+                if (activeContract != null) {
+                    Modifier.border(1.5.dp, contractColor.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                } else Modifier
+            )
+            .pointerInput(item.habit.id, activeContract?.id, activeContract?.status) {
+                detectTapGestures(
+                    onPress = {
+                        coroutineScope {
+                            val job = launch {
+                                holdProgress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(500, easing = LinearEasing)
+                                )
+                            }
+                            tryAwaitRelease()
+                            job.cancel()
+                            holdProgress.animateTo(0f, tween(160))
+                        }
+                    },
+                    onTap = { onToggle() },
+                    onLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        scope.launch { holdProgress.snapTo(0f) }
+                        if (activeContract == null) onStartContractForHabit() else onOpenContract()
+                    }
+                )
+            }
+            .drawWithContent {
+                drawContent()
+                val p = holdProgress.value
+                if (p > 0.01f) {
+                    drawRoundRect(
+                        color = contractColor.copy(alpha = 0.9f * p),
+                        cornerRadius = CornerRadius(20.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx() + 2.dp.toPx() * p)
+                    )
+                }
+            }
     ) {
         Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null
-                ) { onToggle() },
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = CircleShape,
-                color = tint.copy(alpha = 0.20f),
-                modifier = Modifier
-                    .size(44.dp)
-                    .graphicsLayer { scaleX = popScale.value; scaleY = popScale.value }
-                    .then(
-                        if (posterEnabled) {
-                            Modifier.clickable(onClick = onPoster)
-                        } else Modifier
-                    )
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    HabitIcon(
-                        iconName = h.iconName,
-                        tint = tint,
-                        iconSize = 22
+            Box {
+                Surface(
+                    shape = CircleShape,
+                    color = tint.copy(alpha = 0.20f),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .graphicsLayer { scaleX = popScale.value; scaleY = popScale.value }
+                        .then(
+                            if (posterEnabled) {
+                                Modifier.clickable(onClick = onPoster)
+                            } else Modifier
+                        )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        HabitIcon(
+                            iconName = h.iconName,
+                            tint = tint,
+                            iconSize = 22
+                        )
+                    }
+                }
+                if (activeContract != null) {
+                    Image(
+                        painter = painterResource(R.drawable.contract_sigil),
+                        contentDescription = "契约中",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 7.dp, y = 7.dp)
+                            .size(26.dp)
                     )
                 }
             }
@@ -489,21 +607,55 @@ private fun HabitCard(
                 }
                 if (activeContract != null) {
                     val c = activeContract
-                    val contractText = when (c.status) {
-                        CONTRACT_COOLING -> "冷静期中"
-                        CONTRACT_PENDING_CONFIRM -> "待二次确认"
-                        CONTRACT_ACTIVE -> "剩余 ${ContractEngine.daysLeft(c, System.currentTimeMillis())} 天 · 押金 ${c.depositAmount} 元 · 缺席 ${c.missedWeeks} 周"
-                        else -> ""
-                    }
-                    if (contractText.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            contractText,
+                            text = when (c.status) {
+                                CONTRACT_COOLING -> "冷静期中 · 剩 ${((c.coolEndAt - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)} 天"
+                                CONTRACT_PENDING_CONFIRM -> "待二次确认"
+                                CONTRACT_ACTIVE -> "契约中 · 剩 ${ContractEngine.daysLeft(c, System.currentTimeMillis())} 天"
+                                else -> ""
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (c.status == CONTRACT_PENDING_CONFIRM) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            color = if (c.status == CONTRACT_PENDING_CONFIRM) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                contractColor
+                            },
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (c.status == CONTRACT_ACTIVE) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "本周 ${item.thisWeekDone}/${c.minWeeklySubmits}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    if (c.status == CONTRACT_ACTIVE) {
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(
+                                        (item.thisWeekDone.toFloat() / c.minWeeklySubmits.coerceAtLeast(1))
+                                            .coerceIn(0f, 1f)
+                                    )
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(contractColor)
+                            )
+                        }
                     }
                 }
             }
@@ -532,78 +684,22 @@ private fun HabitCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        "删除",
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                }
-            }
-            // 更多操作菜单：始终可见，条目按契约状态/高级模式分流
-            Box {
-                var menuOpen by remember { mutableStateOf(false) }
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.Filled.MoreVert,
-                        "更多操作",
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (activeContract == null) {
-                        DropdownMenuItem(
-                            text = { Text("升级为契约") },
-                            onClick = { menuOpen = false; onStartContractForHabit() },
-                            leadingIcon = { Icon(Icons.Filled.AddCircle, null, modifier = Modifier.size(18.dp)) }
+                // 第三格：没契约=删除；有契约=认输（反悔只有这一个词，代价随阶段变）
+                when {
+                    activeContract == null -> IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            "删除",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
                     }
-                    if (activeContract?.status == CONTRACT_COOLING) {
-                        DropdownMenuItem(
-                            text = { Text("取消契约") },
-                            onClick = { menuOpen = false; onCancelContract() }
-                        )
-                    }
-                    if (activeContract?.status == CONTRACT_PENDING_CONFIRM) {
-                        DropdownMenuItem(
-                            text = { Text("放弃契约") },
-                            onClick = { menuOpen = false; onCancelContract() }
-                        )
-                    }
-                    if (activeContract?.status == CONTRACT_ACTIVE) {
-                        DropdownMenuItem(
-                            text = { Text("打卡附图片/备注") },
-                            onClick = { menuOpen = false; onSubmitEvidence() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("认输捐款") },
-                            onClick = { menuOpen = false; onSurrenderContract() }
-                        )
-                    }
-                    if (item.contractHistory.isNotEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text("契约履历") },
-                            onClick = { menuOpen = false; showHistory = true },
-                            leadingIcon = { Icon(Icons.Filled.History, null, modifier = Modifier.size(18.dp)) }
-                        )
-                    }
-                    if (showAdvanced) {
-                        DropdownMenuItem(
-                            text = { Text("置顶") },
-                            onClick = { menuOpen = false; onMoveTop() },
-                            leadingIcon = { Icon(Icons.Filled.VerticalAlignTop, null, modifier = Modifier.size(18.dp)) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("上移") },
-                            onClick = { menuOpen = false; onMoveUp() },
-                            leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null, modifier = Modifier.size(18.dp)) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("下移") },
-                            onClick = { menuOpen = false; onMoveDown() },
-                            leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null, modifier = Modifier.size(18.dp)) }
+                    else -> IconButton(onClick = onCancelContract, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Outlined.Flag,
+                            "认输",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
                         )
                     }
                 }
@@ -611,46 +707,49 @@ private fun HabitCard(
         }
     }
 
-    // 契约履历弹窗
-    if (showHistory) {
-        // 撤回次数：取消时刻早于冷静期结束 = 冷静期内撤回；否则 = 熬过冷静期后放弃
-        val coolingWithdraws = item.contractHistory.count {
-            it.status == CONTRACT_CANCELLED && it.verdictAt > 0 && it.verdictAt < it.coolEndAt
-        }
-        val lateWithdraws = item.contractHistory.count {
-            it.status == CONTRACT_CANCELLED && it.verdictAt > 0 && it.verdictAt >= it.coolEndAt
-        }
-        AlertDialog(
-            onDismissRequest = { showHistory = false },
-            title = { Text("契约履历") },
-            text = {
-                Column {
-                    if (coolingWithdraws + lateWithdraws > 0) {
-                        Text(
-                            "累计撤回：冷静期 $coolingWithdraws 次 · 冷静期后 $lateWithdraws 次",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    item.contractHistory.forEach { c ->
-                        val verdict = if (c.verdictAt > 0) " · ${DateUtils.fromEpochMillis(c.verdictAt)}" else ""
-                        Text(
-                            "${c.name} · ${contractStatusLabel(c.status)} · 押金 ${c.depositAmount} 元$verdict",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (c.status == CONTRACT_FAILED) {
-                            TextButton(
-                                onClick = { certText = CertificateGenerator.certificateText(c, c.decidedCharityId, c.verdictAt) }
-                            ) { Text("查看捐款证书") }
-                        }
+}
+
+/** 契约履历：撤回次数记账 + 每份契约结局 + 未达标时的捐款证书 */
+@Composable
+private fun ContractHistoryDialog(item: HabitItem, onDismiss: () -> Unit) {
+    var certText by remember { mutableStateOf<String?>(null) }
+    // 撤回次数：取消时刻早于冷静期结束 = 冷静期内撤回；否则 = 熬过冷静期后放弃
+    val coolingWithdraws = item.contractHistory.count {
+        it.status == CONTRACT_CANCELLED && it.verdictAt > 0 && it.verdictAt < it.coolEndAt
+    }
+    val lateWithdraws = item.contractHistory.count {
+        it.status == CONTRACT_CANCELLED && it.verdictAt > 0 && it.verdictAt >= it.coolEndAt
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("契约履历") },
+        text = {
+            Column {
+                if (coolingWithdraws + lateWithdraws > 0) {
+                    Text(
+                        "累计撤回：冷静期 $coolingWithdraws 次 · 冷静期后 $lateWithdraws 次",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                item.contractHistory.forEach { c ->
+                    val verdict = if (c.verdictAt > 0) " · ${DateUtils.fromEpochMillis(c.verdictAt)}" else ""
+                    Text(
+                        "${c.name} · ${contractStatusLabel(c.status)} · 押金 ${c.depositAmount} 元$verdict",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (c.status == CONTRACT_FAILED) {
+                        TextButton(
+                            onClick = { certText = CertificateGenerator.certificateText(c, c.decidedCharityId, c.verdictAt) }
+                        ) { Text("查看捐款证书") }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showHistory = false }) { Text("关闭") } }
-        )
-    }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } }
+    )
 
     // 捐款证书弹窗
     if (certText != null) {

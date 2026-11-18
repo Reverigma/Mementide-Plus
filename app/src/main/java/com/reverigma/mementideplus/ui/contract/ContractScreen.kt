@@ -251,7 +251,7 @@ private fun AgreeStep(agreed: Boolean, onAgreed: (Boolean) -> Unit) {
             Text("《预授权捐款协议》", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "我已知晓并同意：未达成目标时，平台将指令支付机构把押金划转至上述公益机构；划转后不可撤销、不可退款；平台不托管资金，仅发起支付指令。创建后有7天冷静期，期间可无理由取消；冷静期结束需二次确认方可激活。",
+                "我已知晓并同意：未达成目标时，平台将指令支付机构把押金划转至上述公益机构；划转后不可撤销、不可退款；平台不托管资金，仅发起支付指令。创建后有7天冷静期，期间认输可退回押金；冷静期结束需二次确认方可激活。",
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(14.dp))
@@ -269,7 +269,7 @@ private fun DoneStep(contractId: String?) {
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("契约已创建", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Text("已进入 7 天冷静期，期间可无理由取消。冷静期结束需二次确认方可激活。", style = MaterialTheme.typography.bodySmall)
+            Text("已进入 7 天冷静期，期间认输可退回押金。冷静期结束需二次确认方可激活。", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             Text("契约编号：${contractId?.take(8).orEmpty()}", style = MaterialTheme.typography.bodySmall)
         }

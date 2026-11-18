@@ -28,6 +28,14 @@ object DateUtils {
     fun fromEpochMillis(millis: Long): String =
         java.time.Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().format(ISO)
 
+    // Material3 DatePicker 的日期毫秒按 UTC 零点解释，和本地零点差一个时区。
+    // 这两个专门给 DatePicker 用，避免北京时间下默认选中"昨天"。
+    fun pickerMillisForDate(s: String): Long =
+        parse(s).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    fun dateFromPickerMillis(millis: Long): String =
+        java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate().format(ISO)
+
     /** 连续打卡天数：从今天（或昨天，若今天未打）往前数连续的完成日 */
     fun currentStreak(doneDates: Set<String>, today: String): Int {
         var streak = 0

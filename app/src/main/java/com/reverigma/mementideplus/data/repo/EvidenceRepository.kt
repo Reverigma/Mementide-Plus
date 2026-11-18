@@ -33,11 +33,18 @@ class EvidenceRepository @Inject constructor(
 
     /** 取消今天的打卡：删掉今日记录，并同步移除关联习惯今天的打卡 */
     suspend fun undoToday(contractId: String) {
-        val today = DateUtils.todayStr()
-        evidenceDao.deleteByDate(contractId, today)
+        undo(contractId, DateUtils.todayStr())
+    }
+
+    /**
+     * 撤回指定日期的契约打卡：删掉该日证据，并同步移除关联习惯当天的打卡记录。
+     * 契约只允许「已完成 → 未完成」，绝不允许反向补录，因此这里没有对应的补写方法。
+     */
+    suspend fun undo(contractId: String, date: String) {
+        evidenceDao.deleteByDate(contractId, date)
         val contract = contractDao.getById(contractId)
         if (contract != null && contract.linkedHabitId.isNotBlank()) {
-            habitRecordDao.delete(contract.linkedHabitId, today)
+            habitRecordDao.delete(contract.linkedHabitId, date)
         }
     }
 

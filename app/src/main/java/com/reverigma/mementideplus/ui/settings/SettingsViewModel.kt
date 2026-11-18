@@ -150,7 +150,7 @@ class SettingsViewModel @Inject constructor(
     suspend fun importData(json: String): Int = withContext(Dispatchers.IO) {
         if (contractRepo.hasUnfinished()) {
             throw IllegalStateException(
-                "契约还没结束，不能靠恢复备份绕过。先取消契约、降回普通习惯，再来导入。"
+                "契约还没结束，不能靠恢复备份绕过。先认输、降回普通习惯，再来导入。"
             )
         }
         backupRepo.importJson(json)

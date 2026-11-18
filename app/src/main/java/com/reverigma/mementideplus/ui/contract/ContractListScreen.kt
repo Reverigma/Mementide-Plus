@@ -124,7 +124,7 @@ private fun ContractRowCard(
                     Spacer(Modifier.height(10.dp))
                     Text("冷静期中，可无理由取消。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
-                    ActionButton(onClick = onCancel, text = "取消契约")
+                    ActionButton(onClick = onCancel, text = "认输")
                 }
                 c.status == CONTRACT_ACTIVE -> {
                     Spacer(Modifier.height(10.dp))
