@@ -121,7 +121,14 @@ class ContractRepository @Inject constructor(
             }
 
             // 状态推进 / 判定执行
+            val wasStatus = c.status
             c = when {
+                // 封印逾期未确认：自动解封，押金原路退回
+                j.newStatus == CONTRACT_CANCELLED && j.newStatus != c.status -> {
+                    payment.release(c.id, c.depositAmount)
+                    notifier.notifyAutoReleased(c)
+                    c.copy(status = CONTRACT_CANCELLED, verdictAt = now)
+                }
                 j.newStatus == CONTRACT_SUCCESS && j.newStatus != c.status -> {
                     payment.release(c.id, c.depositAmount)
                     c.copy(status = CONTRACT_SUCCESS, verdictAt = now, missedWeeks = j.missedWeeks)
@@ -138,6 +145,11 @@ class ContractRepository @Inject constructor(
                 }
                 j.newStatus != c.status -> c.copy(status = j.newStatus)
                 else -> c
+            }
+
+            // 刚进入最后 24 小时确认窗口 → 提醒一次
+            if (wasStatus == CONTRACT_COOLING && c.status == CONTRACT_PENDING_CONFIRM) {
+                notifier.notifyConfirmWindow(c)
             }
 
             // 一次性写回（含 preWarned / 统计）

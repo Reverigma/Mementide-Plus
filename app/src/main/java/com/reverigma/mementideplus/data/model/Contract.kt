@@ -17,6 +17,7 @@ val DEPOSIT_OPTIONS = listOf(100, 200, 500)
 /** 判定规则常量 */
 const val RULE_MAX_MISSED_WEEKS = 3       // 缺席(0提交)累计≥3周 判负
 const val COOLING_DAYS = 7L
+const val CONFIRM_WINDOW_MS = 24L * 3600 * 1000   // 封印期最后 24 小时可二次确认
 
 /** 默认每周最低提交次数 */
 const val DEFAULT_MIN_WEEKLY_SUBMITS = 3

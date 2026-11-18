@@ -27,8 +27,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.math.ceil
 
 /** 非终态：还在进行中（冷静期/待确认/激活），一个习惯最多一个 */
 private val ACTIVE_CONTRACT_STATUSES = setOf(CONTRACT_COOLING, CONTRACT_PENDING_CONFIRM, CONTRACT_ACTIVE)
@@ -128,11 +130,29 @@ class HomeViewModel @Inject constructor(
     private val _taunt = MutableStateFlow<String?>(null)
     val taunt: StateFlow<String?> = _taunt
 
+    /** 触发一条提示（复用嘲讽 Toast 通道） */
+    fun taunt(msg: String) { _taunt.value = msg }
+
+    /**
+     * 立契门槛：最近 7 天（含今天）的打卡数必须达到习惯的每周目标。
+     * 习惯创建不足 7 天时，按「已过天数 / 7」折算应完成的次数，避免新习惯被永久锁死。
+     * @return null = 可以升格；否则返回拦截理由
+     */
+    fun contractBlockReason(item: HabitItem): String? {
+        val target = item.habit.targetPerWeek.coerceAtLeast(1)
+        val elapsedDays = (((System.currentTimeMillis() - item.habit.createdAt) / 86_400_000L) + 1)
+            .toInt().coerceIn(1, 7)
+        val required = ceil(target * elapsedDays / 7.0).toInt().coerceIn(1, target)
+        val since = LocalDate.parse(DateUtils.todayStr()).minusDays(6).toString()
+        val recent = item.doneDates.count { it >= since }
+        if (recent >= required) return null
+        return "最近 7 天只打了 $recent 次，离立契门槛还差 ${required - recent} 次（每周目标 $target 次）。先证明你能做到，再来升级。"
+    }
+
     /** 契约还在时点删除 → 不删，只嘲讽；必须先去取消契约降回普通习惯 */
-    private fun deleteBlockedTaunt(status: String): String = when (status) {
-        CONTRACT_COOLING -> listOf(
-            "删得挺快。可惜它在冷静期——冷静期不是删除期。先认输，降回普通习惯，再删。",
-            "想绕过去？这个习惯正被契约钉着。冷静期内删除无效，先去取消。"
+    private fun deleteBlockedTaunt(status: String): String = when (status) {        CONTRACT_COOLING -> listOf(
+            "删得挺快。可惜它在封印期——封印期不是删除期。先认输，降回普通习惯，再删。",
+            "想绕过去？这个习惯正被契约钉着。封印期内删除无效，先去取消。"
         )
         CONTRACT_PENDING_CONFIRM -> listOf(
             "熬过 7 天，不能当没发生过。想删？先认输，把它降回普通习惯。",
@@ -151,11 +171,11 @@ class HomeViewModel @Inject constructor(
                 "7 天都没扛过，下次别写「每天」，写「偶尔」吧。"
             )
             times <= 3 -> listOf(
-                "这已经是第 $times 次在冷静期反悔了。冷静期对你来说不是冷静，是撤退倒计时。",
-                "第 $times 次。7 天的期限还没走完，你的决心先到期了。"
+                "这已经是第 $times 次在封印期反悔了。封印期对你来说不是冷静，是撤退倒计时。",
+                "第 $times 次。7 天的封印还没走完，你的决心先到期了。"
             )
             else -> listOf(
-                "第 $times 次在冷静期就跑。你不缺冷静期，你缺的是别点「升级为契约」。",
+                "第 $times 次在封印期就跑。你不缺冷静，你缺的是别点「升级为契约」。",
                 "第 $times 次了。这个入口对你来说像试衣间——进去照一眼，然后空手出来。"
             )
         }
@@ -166,10 +186,10 @@ class HomeViewModel @Inject constructor(
         val pool = when {
             times <= 1 -> listOf(
                 "熬过了 7 天，然后在按下开始键之前逃了。\n你不是没时间，你只是不想被自己盯着。",
-                "七天的冷静期，冷静地得出了「算了」。\n犹豫本身就是答案，只是你不爱听。"
+                "七天的封印，冷静地得出了「算了」。\n犹豫本身就是答案，只是你不爱听。"
             )
             times <= 3 -> listOf(
-                "第 $times 次熬完冷静期再放弃。\n你不是在犹豫，你是在给自己排练「算了」。",
+                "第 $times 次熬完封印再放弃。\n你不是在犹豫，你是在给自己排练「算了」。",
                 "第 $times 次了。你把最难的部分（等）做完了，然后把意义也等没了。"
             )
             else -> listOf(
@@ -336,6 +356,8 @@ class HomeViewModel @Inject constructor(
     /** 编辑习惯：保留 id 与打卡记录，仅更新展示属性 */
     fun updateHabit(habit: Habit, name: String, iconName: String, colorInt: Int, targetPerWeek: Int, imagePath: String = "") {
         viewModelScope.launch {
+            // 契约期间每周次数锁定：不允许通过编辑习惯绕过契约要求
+            val locked = contractRepo.activeForHabit(habit.id) != null
             repo.updateHabit(
                 habit.copy(
                     name = name,
@@ -343,7 +365,7 @@ class HomeViewModel @Inject constructor(
                     iconName = iconName,
                     imagePath = imagePath,
                     colorInt = colorInt,
-                    targetPerWeek = targetPerWeek
+                    targetPerWeek = if (locked) habit.targetPerWeek else targetPerWeek
                 )
             )
             refresh()

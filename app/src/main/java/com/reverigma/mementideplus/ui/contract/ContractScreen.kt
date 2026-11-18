@@ -40,6 +40,7 @@ import com.reverigma.mementideplus.data.model.DEPOSIT_OPTIONS
 import com.reverigma.mementideplus.data.repo.FailureRateResult
 import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.AppCard
+import kotlin.math.roundToInt
 
 /**
  * 强制自律契约创建流程：
@@ -94,6 +95,7 @@ fun ContractScreen(
                     onName = viewModel::setName,
                     nameLocked = d.nameLocked,
                     minWeekly = d.minWeeklySubmits,
+                    minWeeklyFloor = d.minWeeklyFloor,
                     onMinWeekly = viewModel::setMinWeekly
                 )
                 ContractStep.DEPOSIT -> DepositStep(amount = d.depositAmount, onAmount = viewModel::setAmount)
@@ -116,7 +118,7 @@ fun ContractScreen(
                 if (d.step != ContractStep.AGREE) {
                     ActionButton(onClick = viewModel::next, text = "下一步", enabled = d.step != ContractStep.GOAL || d.name.isNotBlank())
                 } else {
-                    ActionButton(onClick = viewModel::createContract, text = "同意并进入7天冷静期", enabled = d.agreed)
+                    ActionButton(onClick = viewModel::createContract, text = "同意并封印 7 天", enabled = d.agreed)
                 }
             }
         } else {
@@ -142,6 +144,7 @@ private fun GoalStep(
     onName: (String) -> Unit,
     nameLocked: Boolean,
     minWeekly: Int,
+    minWeeklyFloor: Int,
     onMinWeekly: (Int) -> Unit
 ) {
     AppCard(Modifier.fillMaxWidth()) {
@@ -161,19 +164,31 @@ private fun GoalStep(
             Text("每周最低打卡次数：$minWeekly 次", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "周期结束时，若平均每周打卡不足此次数则判负（押金捐出）。",
+                if (minWeeklyFloor > 1) {
+                    "周期结束时，若平均每周打卡不足此次数则判负（押金捐出）。升格后不能低于该习惯的每周目标（$minWeeklyFloor 次），只能更高。"
+                } else {
+                    "周期结束时，若平均每周打卡不足此次数则判负（押金捐出）。"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(4.dp))
-            // 与「新增习惯」的每周目标一致：1–7 次滑动选择（steps = 5 → 正好 7 个整数档）
-            Slider(
-                value = minWeekly.toFloat(),
-                onValueChange = { onMinWeekly(it.toInt()) },
-                valueRange = 1f..7f,
-                steps = 5,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (minWeeklyFloor >= 7) {
+                Text(
+                    "已锁定为每周 7 次（习惯当前目标）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else {
+                // 下限＝习惯当前每周目标，只能往上调，不能用来绕过立契门槛
+                Slider(
+                    value = minWeekly.toFloat(),
+                    onValueChange = { onMinWeekly(it.roundToInt()) },
+                    valueRange = minWeeklyFloor.toFloat()..7f,
+                    steps = (7 - minWeeklyFloor) - 1,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -251,7 +266,7 @@ private fun AgreeStep(agreed: Boolean, onAgreed: (Boolean) -> Unit) {
             Text("《预授权捐款协议》", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "我已知晓并同意：未达成目标时，平台将指令支付机构把押金划转至上述公益机构；划转后不可撤销、不可退款；平台不托管资金，仅发起支付指令。创建后有7天冷静期，期间认输可退回押金；冷静期结束需二次确认方可激活。",
+                "我已知晓并同意：未达成目标时，平台将指令支付机构把押金划转至上述公益机构；划转后不可撤销、不可退款；平台不托管资金，仅发起支付指令。创建后契约封印 7 天，期间认输可退回押金；最后 24 小时才可确认激活，逾期未确认将自动解封并退回押金。",
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(14.dp))
@@ -269,7 +284,7 @@ private fun DoneStep(contractId: String?) {
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("契约已创建", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Text("已进入 7 天冷静期，期间认输可退回押金。冷静期结束需二次确认方可激活。", style = MaterialTheme.typography.bodySmall)
+            Text("契约已封印 7 天，期间认输可退回押金。最后 24 小时才可确认激活；逾期未确认会自动作废、押金退回。", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             Text("契约编号：${contractId?.take(8).orEmpty()}", style = MaterialTheme.typography.bodySmall)
         }

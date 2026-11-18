@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
                 val evidenceVm: EvidenceViewModel = hiltViewModel()
                 var showAddHabit by remember { mutableStateOf(false) }
                 var showAddAnni by remember { mutableStateOf(false) }
+                // 契约纸是卡片原位上浮的整屏层，展开时收起 Dock/FAB，避免浮在纸上来
+                var contractPaperOpen by remember { mutableStateOf(false) }
 
                 val lockEnabled by settingsVm.appLockEnabled.collectAsState()
                 val hasPin by settingsVm.hasPin.collectAsState()
@@ -122,7 +124,8 @@ class MainActivity : ComponentActivity() {
                                     val encoded = java.net.URLEncoder.encode(name, "UTF-8")
                                     navController.navigate("contract?habitId=$id&name=$encoded")
                                 },
-                                onSubmitEvidence = { cid -> navController.navigate("evidence/$cid") }
+                                onSubmitEvidence = { cid -> navController.navigate("evidence/$cid") },
+                                onContractPaperChange = { contractPaperOpen = it }
                             )
                         }
                         composable("anniversary") {
@@ -172,7 +175,7 @@ class MainActivity : ComponentActivity() {
 
                     // 覆盖层：悬浮纸感 Dock + FAB（不占内容流空间）
                     Box(Modifier.fillMaxSize()) {
-                        if (!isFlowRoute && selected != 2 && selected != 3) {
+                        if (!isFlowRoute && !contractPaperOpen && selected != 2 && selected != 3) {
                             AppFab(
                                 onClick = { if (selected == 0) showAddHabit = true else showAddAnni = true },
                                 modifier = Modifier
@@ -181,7 +184,7 @@ class MainActivity : ComponentActivity() {
                                     .padding(end = 20.dp, bottom = 104.dp)
                             )
                         }
-                        if (!isFlowRoute) JournalDock(
+                        if (!isFlowRoute && !contractPaperOpen) JournalDock(
                             selected = selected,
                             onSelect = { index ->
                                 val route = when (index) {

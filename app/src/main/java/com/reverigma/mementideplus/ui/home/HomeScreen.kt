@@ -3,6 +3,7 @@ package com.reverigma.mementideplus.ui.home
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,7 +12,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,6 +81,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,9 +90,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +115,8 @@ import com.reverigma.mementideplus.ui.components.AppCard
 import com.reverigma.mementideplus.ui.components.HabitIcon
 import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.ui.components.PosterDialog
+import com.reverigma.mementideplus.ui.components.SigilProgress
+import com.reverigma.mementideplus.ui.components.SigilTone
 import com.reverigma.mementideplus.ui.home.dialogs.BackfillDateDialog
 import com.reverigma.mementideplus.ui.home.dialogs.ContractPaperSheet
 import com.reverigma.mementideplus.ui.home.dialogs.SurrenderContractDialog
@@ -123,6 +128,9 @@ import com.reverigma.mementideplus.util.ImageStore
 import com.reverigma.mementideplus.util.rememberMaterialIconBitmap
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun HomeScreen(
@@ -131,16 +139,27 @@ fun HomeScreen(
     onAddHabit: () -> Unit = {},
     onAddContract: () -> Unit = {},
     onStartContractForHabit: (habitId: String, name: String) -> Unit = { _, _ -> },
-    onSubmitEvidence: (contractId: String) -> Unit = {}
+    onSubmitEvidence: (contractId: String) -> Unit = {},
+    onContractPaperChange: (Boolean) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val advancedMode by viewModel.advancedMode.collectAsState()
     val posterTap by viewModel.posterTap.collectAsState()
     var habitToBackfill by remember { mutableStateOf<Habit?>(null) }
     var habitToEdit by remember { mutableStateOf<Habit?>(null) }
+    // 编辑时是否锁定每周次数：有进行中/冷静期/待确认契约则锁，防止绕过契约要求
+    var editTargetLocked by remember { mutableStateOf(false) }
     var habitToDelete by remember { mutableStateOf<Habit?>(null) }
     var habitPoster by remember { mutableStateOf<HabitItem?>(null) }
     var contractSheetFor by remember { mutableStateOf<HabitItem?>(null) }
+    // 契约纸的展开原点：卡片矩形 + 头像魔法阵矩形（窗口坐标）
+    var paperOriginCard by remember { mutableStateOf<Rect?>(null) }
+    var paperOriginSigil by remember { mutableStateOf<Rect?>(null) }
+
+    // 契约纸展开时通知外层收起 Dock/FAB（它们在 NavHost 之上，会浮在纸上）
+    LaunchedEffect(contractSheetFor) {
+        onContractPaperChange(contractSheetFor != null)
+    }
     var surrenderFor by remember { mutableStateOf<HabitItem?>(null) }
     var historyFor by remember { mutableStateOf<HabitItem?>(null) }
 
@@ -201,13 +220,24 @@ fun HomeScreen(
                             }
                         },
                         onBackfill = { habitToBackfill = item.habit },
-                        onEdit = { habitToEdit = item.habit },
+                        onEdit = {
+                            habitToEdit = item.habit
+                            editTargetLocked = item.activeContract != null
+                        },
                         onDelete = { habitToDelete = item.habit },
                         onActivateContract = { viewModel.activateContract(item.activeContract?.id.orEmpty()) },
                         onCancelContract = { surrenderFor = item },
                         onSubmitEvidence = { item.activeContract?.let { onSubmitEvidence(it.id) } },
-                        onStartContractForHabit = { onStartContractForHabit(item.habit.id, item.habit.name) },
-                        onOpenContract = { contractSheetFor = item },
+                        onStartContractForHabit = {
+                            val reason = viewModel.contractBlockReason(item)
+                            if (reason != null) viewModel.taunt(reason)
+                            else onStartContractForHabit(item.habit.id, item.habit.name)
+                        },
+                        onOpenContract = { card, sigil ->
+                            paperOriginCard = card
+                            paperOriginSigil = sigil
+                            contractSheetFor = item
+                        },
                         onHistory = { historyFor = item }
                     )
                 }
@@ -217,6 +247,7 @@ fun HomeScreen(
     if (habitToEdit != null) {
         AddHabitDialog(
             initial = habitToEdit,
+            targetLocked = editTargetLocked,
             onDismiss = { habitToEdit = null },
             onConfirm = { name, iconName, color, target, imagePath ->
                 viewModel.updateHabit(habitToEdit!!, name, iconName, color, target, imagePath)
@@ -260,6 +291,8 @@ fun HomeScreen(
                 habit = item.habit,
                 contract = c,
                 doneDates = item.doneDates,
+                originCard = paperOriginCard,
+                originSigil = paperOriginSigil,
                 onDismiss = { contractSheetFor = null },
                 onSubmitEvidence = {
                     contractSheetFor = null
@@ -272,6 +305,10 @@ fun HomeScreen(
                 onHistory = {
                     contractSheetFor = null
                     historyFor = item
+                },
+                onConfirm = {
+                    contractSheetFor = null
+                    viewModel.activateContract(c.id)
                 }
             )
         } else {
@@ -466,7 +503,7 @@ private fun HabitCard(
     onCancelContract: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onStartContractForHabit: () -> Unit,
-    onOpenContract: () -> Unit,
+    onOpenContract: (Rect, Rect?) -> Unit,
     onHistory: () -> Unit
 ) {
     val h = item.habit
@@ -474,6 +511,9 @@ private fun HabitCard(
     val activeContract = item.activeContract
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    // 卡片 / 头像魔法阵在窗口中的位置：契约纸从卡片原位长出来，阵法从原地起飞
+    var cardRect by remember { mutableStateOf(Rect.Zero) }
+    var sigilRect by remember { mutableStateOf<Rect?>(null) }
     // 长按进度：按住 500ms 描边合拢，中途松手就退回，按满震动
     val holdProgress = remember { Animatable(0f) }
     val contractColor = MaterialTheme.colorScheme.primary
@@ -481,17 +521,78 @@ private fun HabitCard(
     // lastDone 记录上一个状态；切页/滚动回来重新组合时 lastDone 初始为当前值，不会误弹。
     val popScale = remember { Animatable(1f) }
     var lastDone by remember { mutableStateOf(item.doneToday) }
+    // 契约打卡的「点亮脉冲」：阵法转一圈 + 冲击波 + 火星 + 卡片描边闪一下
+    val sigilBurst = remember { Animatable(0f) }
+    val sigilSpin = remember { Animatable(0f) }
+    // 冲击波方向：打卡=向外，取消打卡=向内坍缩
+    var burstReverse by remember { mutableStateOf(false) }
+    // 头像上那枚阵：契约中按进度走；否则展示最近一次结局
+    val ringContract = activeContract ?: item.contractHistory.maxByOrNull { it.verdictAt }
+    val ringProgress = if (activeContract != null) {
+        ContractEngine.sigilProgress(activeContract, item.doneDates, System.currentTimeMillis())
+    } else 1f
+    val ringTone = when {
+        ringContract == null -> SigilTone.SEAL
+        ringContract.status == CONTRACT_SUCCESS -> SigilTone.GOLD
+        ringContract.status == CONTRACT_FAILED || ringContract.status == CONTRACT_CANCELLED -> SigilTone.RED
+        ringContract.status == CONTRACT_ACTIVE && ringProgress >= 0.999f -> SigilTone.GOLD
+        else -> SigilTone.SEAL
+    }
     LaunchedEffect(item.doneToday) {
         if (item.doneToday && !lastDone) {
-            popScale.snapTo(1f)
-            popScale.animateTo(1.25f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh))
-            popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+            if (ringContract != null) {
+                // 卡片上带着阵（契约中 / 金 / 红）时，打卡都给这枚阵一次脉冲；普通习惯仍是小弹跳
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                launch {
+                    popScale.snapTo(1f)
+                    popScale.animateTo(1.32f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh))
+                    popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+                }
+                launch {
+                    sigilSpin.snapTo(0f)
+                    sigilSpin.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    burstReverse = false
+                    sigilBurst.snapTo(0f)
+                    sigilBurst.animateTo(1f, tween(620, easing = LinearEasing))
+                }
+            } else {
+                popScale.snapTo(1f)
+                popScale.animateTo(1.25f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh))
+                popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+            }
+        } else if (!item.doneToday && lastDone) {
+            if (ringContract != null) {
+                // 取消打卡：阵法逆时针转回去，冲击波和火星朝阵心收
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                launch {
+                    popScale.snapTo(1f)
+                    popScale.animateTo(0.9f, tween(110))
+                    popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+                }
+                launch {
+                    sigilSpin.snapTo(0f)
+                    sigilSpin.animateTo(-1f, tween(520, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    burstReverse = true
+                    sigilBurst.snapTo(0f)
+                    sigilBurst.animateTo(1f, tween(520, easing = LinearEasing))
+                }
+            } else {
+                // 普通习惯：轻轻一缩，和打卡的弹跳对称
+                popScale.snapTo(1f)
+                popScale.animateTo(0.94f, tween(110))
+                popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+            }
         }
         lastDone = item.doneToday
     }
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { cardRect = it.boundsInRoot() }
             .graphicsLayer {
                 val shrink = 1f - 0.025f * holdProgress.value
                 scaleX = shrink
@@ -499,7 +600,13 @@ private fun HabitCard(
             }
             .then(
                 if (activeContract != null) {
-                    Modifier.border(1.5.dp, contractColor.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    Modifier.border(
+                        1.5.dp,
+                        contractColor.copy(
+                            alpha = if (activeContract.status == CONTRACT_COOLING) 0.28f else 0.45f
+                        ),
+                        RoundedCornerShape(20.dp)
+                    )
                 } else Modifier
             )
             .pointerInput(item.habit.id, activeContract?.id, activeContract?.status) {
@@ -521,7 +628,8 @@ private fun HabitCard(
                     onLongPress = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         scope.launch { holdProgress.snapTo(0f) }
-                        if (activeContract == null) onStartContractForHabit() else onOpenContract()
+                        if (activeContract == null) onStartContractForHabit()
+                        else onOpenContract(cardRect, sigilRect)
                     }
                 )
             }
@@ -535,6 +643,15 @@ private fun HabitCard(
                         style = Stroke(width = 1.dp.toPx() + 2.dp.toPx() * p)
                     )
                 }
+                // 契约打卡瞬间，卡片描边跟着亮一下再退回去
+                val burst = sigilBurst.value
+                if (burst > 0f && burst < 1f) {
+                    drawRoundRect(
+                        color = contractColor.copy(alpha = 0.6f * sin(PI.toFloat() * burst)),
+                        cornerRadius = CornerRadius(20.dp.toPx()),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
             }
     ) {
         Row(
@@ -542,35 +659,106 @@ private fun HabitCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box {
-                Surface(
-                    shape = CircleShape,
-                    color = tint.copy(alpha = 0.20f),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .graphicsLayer { scaleX = popScale.value; scaleY = popScale.value }
-                        .then(
-                            if (posterEnabled) {
-                                Modifier.clickable(onClick = onPoster)
-                            } else Modifier
-                        )
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        HabitIcon(
-                            iconName = h.iconName,
-                            tint = tint,
-                            iconSize = 22
-                        )
-                    }
-                }
-                if (activeContract != null) {
-                    Image(
-                        painter = painterResource(R.drawable.contract_sigil),
-                        contentDescription = "契约中",
+                // 有进行中的契约 → 显示进度环；否则显示最近一次契约的结果环（成功金/失败红）
+                if (ringContract == null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = tint.copy(alpha = 0.20f),
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 7.dp, y = 7.dp)
-                            .size(26.dp)
-                    )
+                            .size(44.dp)
+                            .graphicsLayer { scaleX = popScale.value; scaleY = popScale.value }
+                            .then(
+                                if (posterEnabled) {
+                                    Modifier.clickable(onClick = onPoster)
+                                } else Modifier
+                            )
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            HabitIcon(
+                                iconName = h.iconName,
+                                tint = tint,
+                                iconSize = 22
+                            )
+                        }
+                    }
+                } else {
+                    // 契约态：魔法阵直接成为头像外环，习惯图标嵌在阵心
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .onGloballyPositioned { sigilRect = it.boundsInRoot() }
+                            .graphicsLayer { scaleX = popScale.value; scaleY = popScale.value }
+                            .drawBehind {
+                                // 打卡：柔光 + 冲击波 + 八向火星；取消打卡：同样的元素反向收回
+                                val t = sigilBurst.value
+                                if (t > 0f && t < 1f) {
+                                    val rev = burstReverse
+                                    val u = if (rev) 1f - t else t          // 0→1 的扩散量
+                                    val fade = if (rev) 0.2f + 0.8f * t else 1f - t
+                                    val base = size.minDimension / 2f
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                ringTone.color.copy(
+                                                    alpha = if (rev) 0.12f + 0.3f * t else 0.34f * fade
+                                                ),
+                                                Color.Transparent
+                                            ),
+                                            center = center,
+                                            radius = base * 1.5f
+                                        ),
+                                        radius = base * 1.5f
+                                    )
+                                    drawCircle(
+                                        color = ringTone.color.copy(alpha = 0.55f * fade),
+                                        radius = base * (1f + 0.62f * u),
+                                        style = Stroke(
+                                            width = 0.6.dp.toPx() + 1.8.dp.toPx() * fade
+                                        )
+                                    )
+                                    repeat(8) { i ->
+                                        val a = i * (PI.toFloat() / 4f)
+                                        val dist = base * (0.72f + 0.9f * u)
+                                        drawCircle(
+                                            color = ringTone.color.copy(alpha = 0.85f * fade),
+                                            radius = (1.2.dp.toPx() * fade).coerceAtLeast(0.3.dp.toPx()),
+                                            center = Offset(
+                                                center.x + cos(a) * dist,
+                                                center.y + sin(a) * dist
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SigilProgress(
+                            progress = ringProgress,
+                            tone = ringTone,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { rotationZ = 360f * sigilSpin.value }
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = tint.copy(alpha = 0.32f),
+                            modifier = Modifier
+                                .size(30.dp)
+                                .then(
+                                    if (posterEnabled) {
+                                        Modifier.clickable(onClick = onPoster)
+                                    } else Modifier
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                HabitIcon(
+                                    iconName = h.iconName,
+                                    tint = tint,
+                                    iconSize = 16
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.width(14.dp))
@@ -604,6 +792,30 @@ private fun HabitCard(
                         maxLines = 1,
                         softWrap = false
                     )
+                    // 契约勋章：每次结束留一枚，成功金色、失败/认输红色，永久累积
+                    if (item.contractHistory.isNotEmpty()) {
+                        val medals = item.contractHistory.sortedBy { it.verdictAt }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            medals.takeLast(3).forEach { m ->
+                                SigilProgress(
+                                    progress = 1f,
+                                    tone = if (m.status == CONTRACT_SUCCESS) SigilTone.GOLD else SigilTone.RED,
+                                    modifier = Modifier.size(20.dp),
+                                    glow = false
+                                )
+                            }
+                            if (medals.size > 3) {
+                                Text(
+                                    "+${medals.size - 3}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
                 if (activeContract != null) {
                     val c = activeContract
@@ -611,7 +823,7 @@ private fun HabitCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = when (c.status) {
-                                CONTRACT_COOLING -> "冷静期中 · 剩 ${((c.coolEndAt - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)} 天"
+                                CONTRACT_COOLING -> "封印中 · 剩 ${((c.coolEndAt - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)} 天"
                                 CONTRACT_PENDING_CONFIRM -> "待二次确认"
                                 CONTRACT_ACTIVE -> "契约中 · 剩 ${ContractEngine.daysLeft(c, System.currentTimeMillis())} 天"
                                 else -> ""
@@ -625,37 +837,6 @@ private fun HabitCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (c.status == CONTRACT_ACTIVE) {
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                "本周 ${item.thisWeekDone}/${c.minWeeklySubmits}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                    if (c.status == CONTRACT_ACTIVE) {
-                        Spacer(Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(
-                                        (item.thisWeekDone.toFloat() / c.minWeeklySubmits.coerceAtLeast(1))
-                                            .coerceIn(0f, 1f)
-                                    )
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(contractColor)
-                            )
-                        }
                     }
                 }
             }
@@ -727,7 +908,7 @@ private fun ContractHistoryDialog(item: HabitItem, onDismiss: () -> Unit) {
             Column {
                 if (coolingWithdraws + lateWithdraws > 0) {
                     Text(
-                        "累计撤回：冷静期 $coolingWithdraws 次 · 冷静期后 $lateWithdraws 次",
+                        "累计撤回：封印期内 $coolingWithdraws 次 · 到期后 $lateWithdraws 次",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -768,6 +949,6 @@ private fun contractStatusLabel(s: String): String = when (s) {
     CONTRACT_FAILED -> "未达成"
     CONTRACT_CANCELLED -> "已取消"
     CONTRACT_PENDING_CONFIRM -> "待二次确认"
-    else -> "冷静期"
+    else -> "封印中"
 }
 

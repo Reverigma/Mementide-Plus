@@ -71,9 +71,9 @@ fun SurrenderContractDialog(
     }
 
     val body = when (status) {
-        CONTRACT_COOLING -> "认输后押金 ¥$depositAmount 全额退回，「$habitName」降回普通习惯。\n这一次会被记在账上。"
+        CONTRACT_COOLING -> "封印期内认输，押金 ¥$depositAmount 全额退回，「$habitName」降回普通习惯。\n这一次会被记在账上。"
         CONTRACT_ACTIVE -> "认输后押金 ¥$depositAmount 全额捐出，「$habitName」降回普通习惯，这份契约记为失败。"
-        else -> "契约还没生效，现在认输就是撤销，不会损失什么。"
+        else -> "封印的最后 24 小时，还没确认——现在认输就是撤销，不会损失什么。"
     }
 
     AlertDialog(

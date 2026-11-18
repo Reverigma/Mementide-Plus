@@ -1,47 +1,80 @@
 package com.reverigma.mementideplus.ui.home.dialogs
 
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverigma.mementideplus.R
 import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
+import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
 import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
+import com.reverigma.mementideplus.data.model.CONTRACT_FAILED
 import com.reverigma.mementideplus.data.model.CONTRACT_PENDING_CONFIRM
+import com.reverigma.mementideplus.data.model.CONTRACT_SUCCESS
 import com.reverigma.mementideplus.data.model.Contract
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.service.ContractEngine
+import com.reverigma.mementideplus.ui.components.HabitIcon
+import com.reverigma.mementideplus.ui.components.SigilProgress
+import com.reverigma.mementideplus.ui.components.SigilTone
 import com.reverigma.mementideplus.util.DateUtils
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 private val PaperBg = Color(0xFF1B2026)
 private val PaperInk = Color(0xFFEDF3F9)
@@ -50,23 +83,34 @@ private val PaperLine = Color(0x1FFFFFFF)
 private val Accent = Color(0xFF5FC6F5)
 private val Warn = Color(0xFFF7C46C)
 private val Danger = Color(0xFFFF7A6E)
+private val Scrim = Color(0xE60A0E13)
+
+private val PaperPadH = 24.dp
+private val PaperPadTop = 26.dp
+private val HeaderGlow = 78.dp
+private val HeaderSigil = 64.dp
+private val PaperShape = RoundedCornerShape(28.dp)
 
 /**
- * 「契约纸」底部面板：长按已立契的习惯卡片时展开。
- * 一张深色羊皮纸，条款、进度、打卡点阵、处置方式都写在同一张纸上。
+ * 「契约纸」：长按已立契的习惯卡片时，卡片原地生长成这张深色羊皮纸。
+ * 卡片头像上的魔法阵会同一时刻起飞，旋转一圈、逐段点亮，最终落进抬头里 —— 是同一枚阵。
+ *
+ * @param originCard 卡片在窗口中的矩形（根坐标），用于从卡片原位展开
+ * @param originSigil 卡片头像魔法阵的矩形，用于阵法的起飞点
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContractPaperSheet(
     habit: Habit,
     contract: Contract,
     doneDates: Set<String>,
+    originCard: Rect?,
+    originSigil: Rect?,
     onDismiss: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onCancel: () -> Unit,
-    onHistory: () -> Unit
+    onHistory: () -> Unit,
+    onConfirm: () -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val now = System.currentTimeMillis()
     val today = DateUtils.todayStr()
     val monday = DateUtils.thisWeekMonday(today)
@@ -78,7 +122,7 @@ fun ContractPaperSheet(
         }
     }
     val statusText = when (contract.status) {
-        CONTRACT_COOLING -> "冷静期"
+        CONTRACT_COOLING -> "封印中"
         CONTRACT_PENDING_CONFIRM -> "待确认"
         CONTRACT_ACTIVE -> "进行中"
         else -> "已结束"
@@ -86,166 +130,374 @@ fun ContractPaperSheet(
     val statusColor = if (contract.status == CONTRACT_ACTIVE) Accent else Warn
     val daysLeft = ContractEngine.daysLeft(contract, now).coerceAtLeast(0)
     val coolingLeft = ((contract.coolEndAt - now) / 86_400_000L).coerceAtLeast(0)
+    val sigilProgress = ContractEngine.sigilProgress(contract, doneDates, now)
+    val sigilTone = when {
+        contract.status == CONTRACT_SUCCESS -> SigilTone.GOLD
+        contract.status == CONTRACT_FAILED || contract.status == CONTRACT_CANCELLED -> SigilTone.RED
+        contract.status == CONTRACT_ACTIVE && sigilProgress >= 0.999f -> SigilTone.GOLD
+        else -> SigilTone.SEAL
+    }
+    val tint = Color(habit.colorInt)
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.Transparent,
-        dragHandle = null
+    val anim = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    // 覆盖层自身在窗口里的原点：把卡片的根坐标换算到覆盖层坐标系
+    var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+    var paperRect by remember { mutableStateOf<Rect?>(null) }
+
+    fun close(action: (() -> Unit)? = null) {
+        if (closing) return
+        closing = true
+        scope.launch {
+            anim.animateTo(0f, tween(240, easing = FastOutLinearInEasing))
+            if (action != null) action() else onDismiss()
+        }
+    }
+
+    BackHandler(enabled = true) { close() }
+
+    // 纸面量到最终尺寸后再展开：只等第一次有效测量，之后不再被测量变化打断
+    LaunchedEffect(Unit) {
+        snapshotFlow { paperRect }.filterNotNull().first()
+        anim.animateTo(1f, tween(620, easing = CubicBezierEasing(0.18f, 1f, 0.28f, 1f)))
+    }
+
+    val pv = anim.value
+    // 卡片矩形 / 阵法矩形换算到覆盖层局部坐标
+    val cardRect = originCard?.translate(-overlayOrigin.x, -overlayOrigin.y)
+    val startSigil = originSigil?.translate(-overlayOrigin.x, -overlayOrigin.y)
+    val paper = paperRect
+    val placeholderSize = with(density) { HeaderSigil.toPx() }
+
+    // 片段进度：纸面 0–1，阵法飞行 0.08–0.63，文字 0.26–0.60
+    val flightT = ((pv - 0.08f) / 0.55f).coerceIn(0f, 1f)
+    val flightEase = flightT * flightT * (3f - 2f * flightT)
+    val contentAlpha = ((pv - 0.26f) / 0.34f).coerceIn(0f, 1f)
+    val takeOver = ((flightT - 0.88f) / 0.12f).coerceIn(0f, 1f)
+
+    // 起飞点：卡片头像上的阵；落点：纸面抬头里那枚阵的最终位置
+    val flightStart = startSigil ?: cardRect?.let {
+        val half = placeholderSize / 2f
+        Rect(it.center.x - half, it.center.y - half, it.center.x + half, it.center.y + half)
+    }
+    val flightEnd = paper?.let {
+        val cx = it.left + with(density) { (PaperPadH + HeaderGlow / 2).toPx() }
+        val cy = it.top + with(density) { (PaperPadTop + HeaderGlow / 2).toPx() }
+        val half = placeholderSize / 2f
+        Rect(cx - half, cy - half, cx + half, cy + half)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { overlayOrigin = it.boundsInRoot().topLeft }
     ) {
-        Column(
+        // 暗场：随纸面一起压暗，点空白处收回
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp)
-                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
-                .background(PaperBg)
-                .border(1.dp, Color(0x335FC6F5), RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
-                .padding(horizontal = 24.dp)
-                .padding(top = 26.dp, bottom = 20.dp)
-                .navigationBarsPadding()
-        ) {
-            // 抬头：火漆印 + 契约书
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(contentAlignment = Alignment.Center) {
-                    // 背后的柔光，让魔法阵像点了火
-                    Box(
-                        modifier = Modifier
-                            .size(78.dp)
-                            .background(
-                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                    colors = listOf(Color(0x335FC6F5), Color(0x005FC6F5))
-                                ),
-                                shape = CircleShape
-                            )
-                    )
-                    Image(
-                        painter = painterResource(R.drawable.contract_sigil),
-                        contentDescription = null,
-                        modifier = Modifier.size(60.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("契约书", color = PaperMuted, fontSize = 12.sp, letterSpacing = 3.sp)
-                    Text(habit.name, color = PaperInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    statusText,
-                    color = statusColor,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(statusColor.copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
+                .fillMaxSize()
+                .graphicsLayer { alpha = (pv * 2.4f).coerceIn(0f, 1f) }
+                .background(Scrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { close() }
+        )
 
-            Spacer(Modifier.height(18.dp))
-            HorizontalDivider(color = PaperLine)
-            Spacer(Modifier.height(16.dp))
-
-            // 条款
-            TermRow("每周最低", "${contract.minWeeklySubmits} 次")
-            TermRow("契约周期", "${contract.periodDays} 天")
-            if (contract.status == CONTRACT_COOLING) {
-                TermRow("冷静期剩", "$coolingLeft 天")
-            } else {
-                TermRow("剩余", "$daysLeft 天")
-            }
-            TermRow("押金", "¥${contract.depositAmount}")
-            TermRow("未达标", "押金全额捐出 · 不退还", valueColor = Danger)
-
-            Spacer(Modifier.height(18.dp))
-
-            // 本周进度
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("本周", color = PaperMuted, fontSize = 13.sp)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "$weekDone / ${contract.minWeeklySubmits}",
-                    color = PaperInk,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    if (weekDone >= contract.minWeeklySubmits) "本周已达标" else "还差 ${contract.minWeeklySubmits - weekDone} 次",
-                    color = if (weekDone >= contract.minWeeklySubmits) Accent else PaperMuted,
-                    fontSize = 12.sp
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val maxPaperHeight = maxHeight * 0.92f
             Box(
                 modifier = Modifier
+                    .align(Alignment.Center)
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF2A333C))
+                    .padding(horizontal = 18.dp)
             ) {
+                // 这一层不挂 graphicsLayer，量到的就是纸面最终矩形
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(
-                            (weekDone.toFloat() / contract.minWeeklySubmits.coerceAtLeast(1))
-                                .coerceIn(0f, 1f)
-                        )
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Accent)
-                )
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            // 最近 7 天
-            Text("最近 7 天", color = PaperMuted, fontSize = 12.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                recentDays.forEach { (date, done) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        .fillMaxWidth()
+                        .heightIn(max = maxPaperHeight)
+                        .onGloballyPositioned { paperRect = it.boundsInRoot() }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                // 还没量到最终矩形时不画，避免第一帧闪一张全尺寸纸
+                                alpha = if (paper == null) 0f else 1f
+                                if (paper != null && cardRect != null) {
+                                    val sx = (cardRect.width / paper.width).coerceIn(0.05f, 1f)
+                                    val sy = (cardRect.height / paper.height).coerceIn(0.03f, 1f)
+                                    scaleX = sx + (1f - sx) * pv
+                                    scaleY = sy + (1f - sy) * pv
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    translationX = (cardRect.center.x - paper.center.x) * (1f - pv)
+                                    translationY = (cardRect.center.y - paper.center.y) * (1f - pv)
+                                }
+                                rotationZ = -2.2f * (1f - pv)
+                            }
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(if (done) Accent else Color(0xFF2A333C))
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            date.takeLast(2),
-                            color = PaperMuted,
-                            fontSize = 10.sp
-                        )
+                                .fillMaxWidth()
+                                .shadow(24.dp, PaperShape)
+                                .clip(PaperShape)
+                                .background(PaperBg)
+                                .border(1.dp, Color(0x335FC6F5), PaperShape)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .graphicsLayer { alpha = contentAlpha }
+                                    .padding(horizontal = PaperPadH)
+                                    .padding(top = PaperPadTop, bottom = 20.dp)
+                                    .navigationBarsPadding()
+                            ) {
+                                // 抬头：签名印章 + 契约书（印章就是卡片头像上那一枚）
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier.size(HeaderGlow),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer { alpha = takeOver }
+                                                .background(
+                                                    brush = Brush.radialGradient(
+                                                        colors = listOf(
+                                                            Color(0x335FC6F5),
+                                                            Color(0x005FC6F5)
+                                                        )
+                                                    ),
+                                                    shape = CircleShape
+                                                )
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(HeaderSigil)
+                                                .graphicsLayer { alpha = takeOver },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            SigilProgress(
+                                                progress = sigilProgress,
+                                                tone = sigilTone,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = tint.copy(alpha = 0.32f),
+                                                modifier = Modifier.size(34.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    HabitIcon(
+                                                        iconName = habit.iconName,
+                                                        tint = tint,
+                                                        iconSize = 18
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
+                                        Text("契约书", color = PaperMuted, fontSize = 12.sp, letterSpacing = 3.sp)
+                                        Text(
+                                            habit.name,
+                                            color = PaperInk,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        statusText,
+                                        color = statusColor,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(30.dp))
+                                            .background(statusColor.copy(alpha = 0.14f))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+
+                                Spacer(Modifier.height(18.dp))
+                                HorizontalDivider(color = PaperLine)
+                                Spacer(Modifier.height(16.dp))
+
+                                // 条款
+                                TermRow("每周最低", "${contract.minWeeklySubmits} 次")
+                                TermRow("契约周期", "${contract.periodDays} 天")
+                                if (contract.status == CONTRACT_COOLING) {
+                                    TermRow("封印剩余", "$coolingLeft 天")
+                                } else {
+                                    TermRow("剩余", "$daysLeft 天")
+                                }
+                                TermRow("押金", "¥${contract.depositAmount}")
+                                TermRow("未达标", "押金全额捐出 · 不退还", valueColor = Danger)
+
+                                Spacer(Modifier.height(18.dp))
+
+                                // 本周进度
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("本周", color = PaperMuted, fontSize = 13.sp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "$weekDone / ${contract.minWeeklySubmits}",
+                                        color = PaperInk,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        if (weekDone >= contract.minWeeklySubmits) "本周已达标"
+                                        else "还差 ${contract.minWeeklySubmits - weekDone} 次",
+                                        color = if (weekDone >= contract.minWeeklySubmits) Accent else PaperMuted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(0xFF2A333C))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(
+                                                (weekDone.toFloat() / contract.minWeeklySubmits.coerceAtLeast(1))
+                                                    .coerceIn(0f, 1f)
+                                            )
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Accent)
+                                    )
+                                }
+
+                                Spacer(Modifier.height(18.dp))
+
+                                // 最近 7 天
+                                Text("最近 7 天", color = PaperMuted, fontSize = 12.sp)
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    recentDays.forEach { (date, done) ->
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (done) Accent else Color(0xFF2A333C))
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                date.takeLast(2),
+                                                color = PaperMuted,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(Modifier.height(22.dp))
+
+                                // 处置方式
+                                if (contract.status == CONTRACT_PENDING_CONFIRM) {
+                                    PaperButton(text = "确认开始契约", primary = true) { close(onConfirm) }
+                                    Spacer(Modifier.height(10.dp))
+                                }
+                                if (contract.status == CONTRACT_ACTIVE) {
+                                    PaperButton(text = "打卡附图片 / 备注", primary = true) {
+                                        close(onSubmitEvidence)
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { close(onHistory) }) {
+                                        Text("契约履历", color = Accent, fontSize = 14.sp)
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick = { close(onCancel) }) {
+                                        Text("认输", color = Danger, fontSize = 14.sp)
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    when (contract.status) {
+                                        CONTRACT_PENDING_CONFIRM ->
+                                            "最后 24 小时已可确认。确认后冻结押金；逾期未确认将自动解封并退回押金。"
+                                        CONTRACT_ACTIVE ->
+                                            "认输 = 结束契约，押金将全额捐出。长按卡片随时翻出这页。"
+                                        else ->
+                                            "认输 = 撤销契约，押金全额退回，但会记一笔。长按卡片随时翻出这页。"
+                                    },
+                                    color = Color(0xFF6C7A88),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(22.dp))
-
-            // 处置方式
-            if (contract.status == CONTRACT_ACTIVE) {
-                PaperButton(text = "打卡附图片 / 备注", primary = true, onClick = onSubmitEvidence)
-                Spacer(Modifier.height(10.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onHistory) {
-                    Text("契约履历", color = Accent, fontSize = 14.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onCancel) {
-                    Text("认输", color = Danger, fontSize = 14.sp)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (contract.status == CONTRACT_ACTIVE) {
-                    "认输 = 结束契约，押金将全额捐出。长按卡片随时翻出这页。"
-                } else {
-                    "认输 = 结束契约，押金全额退回，但会记一笔。长按卡片随时翻出这页。"
-                },
-                color = Color(0xFF6C7A88),
-                fontSize = 11.sp
+        // 飞行中的那枚阵：从卡片头像出发，旋转一圈、逐段点亮，落进抬头
+        if (flightStart != null && flightEnd != null && pv > 0.001f) {
+            val t = flightEase
+            val rect = Rect(
+                flightStart.left + (flightEnd.left - flightStart.left) * t,
+                flightStart.top + (flightEnd.top - flightStart.top) * t,
+                flightStart.right + (flightEnd.right - flightStart.right) * t,
+                flightStart.bottom + (flightEnd.bottom - flightStart.bottom) * t
             )
+            val sidePx = rect.width
+            val sideDp = with(density) { sidePx.toDp() }
+            val flyAlpha = if (flightT <= 0.88f) 1f else (1f - takeOver)
+            val lit = sigilProgress * ((flightT - 0.12f) / 0.7f).coerceIn(0f, 1f)
+            val iconDp = (16f * (sideDp.value / 56f)).roundToInt().coerceAtLeast(10)
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+                    .size(sideDp)
+                    .graphicsLayer { alpha = flyAlpha },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = HeaderGlow.value / HeaderSigil.value
+                            scaleY = HeaderGlow.value / HeaderSigil.value
+                        }
+                        .background(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x335FC6F5), Color(0x005FC6F5))
+                            ),
+                            shape = CircleShape
+                        )
+                )
+                SigilProgress(
+                    progress = lit,
+                    tone = sigilTone,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { rotationZ = 360f * t }
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = tint.copy(alpha = 0.32f),
+                    modifier = Modifier.size(sideDp * (30f / 56f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        HabitIcon(iconName = habit.iconName, tint = tint, iconSize = iconDp)
+                    }
+                }
+            }
         }
     }
 }

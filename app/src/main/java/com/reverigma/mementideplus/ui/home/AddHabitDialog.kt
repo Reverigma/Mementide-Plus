@@ -51,10 +51,12 @@ import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.ColorPickerRow
 import com.reverigma.mementideplus.ui.components.IconPicker
 import com.reverigma.mementideplus.util.ImageStore
+import kotlin.math.roundToInt
 
 @Composable
 fun AddHabitDialog(
     initial: Habit? = null,
+    targetLocked: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (name: String, iconName: String, color: Int, target: Int, imagePath: String) -> Unit
 ) {
@@ -116,13 +118,24 @@ fun AddHabitDialog(
                     onPick = { imagePicker.launch("image/*") },
                     onRemove = { ImageStore.deleteFile(imagePath); imagePath = "" }
                 )
-                Text("每周目标：$target 次", style = MaterialTheme.typography.labelMedium)
-                Slider(
-                    value = target.toFloat(),
-                    onValueChange = { target = it.toInt() },
-                    valueRange = 1f..7f,
-                    steps = 6
+                Text(
+                    if (targetLocked) "每周目标：$target 次（契约期间锁定）" else "每周目标：$target 次",
+                    style = MaterialTheme.typography.labelMedium
                 )
+                if (targetLocked) {
+                    Text(
+                        "每周次数由进行中的契约锁定，不能修改；认输后才能调整。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Slider(
+                        value = target.toFloat(),
+                        onValueChange = { target = it.roundToInt() },
+                        valueRange = 1f..7f,
+                        steps = 5
+                    )
+                }
             }
         },
         confirmButton = {

@@ -1,20 +1,25 @@
 package com.reverigma.mementideplus.data.service
 
 import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
+import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
 import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
 import com.reverigma.mementideplus.data.model.CONTRACT_FAILED
 import com.reverigma.mementideplus.data.model.CONTRACT_PENDING_CONFIRM
 import com.reverigma.mementideplus.data.model.CONTRACT_SUCCESS
+import com.reverigma.mementideplus.data.model.CONFIRM_WINDOW_MS
 import com.reverigma.mementideplus.data.model.Contract
 import com.reverigma.mementideplus.data.model.EvidenceRecord
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
 
 /**
  * 契约判定引擎（简化版）：
  * - 不再有作废/验证码/GPS/参照物判定——所有打卡有效。
  * - 规则：周期结束时，若平均每周有效提交 < 契约设定的 minWeeklySubmits → 判负（捐款）；否则成功（退押金）。
  * - 缺席周（0 提交）累计达 RULE_MAX_MISSED_WEEKS 也判负（防止全程不打卡拖到最后）。
- * - 同时负责状态推进：冷静期结束→待二次确认；激活后到期末→判定。
+ * - 同时负责状态推进：封印期最后 24 小时→待二次确认；逾期未确认→自动解封（退回押金）；激活后到期末→判定。
  */
 object ContractEngine {
 
@@ -27,6 +32,34 @@ object ContractEngine {
     )
 
     private const val WEEK_MS = 7L * 24 * 3600 * 1000
+
+    /**
+     * 魔法阵进度：
+     * - 封印/待确认：按时间走（封印期没有打卡要求）
+     * - 契约进行中：按「已结算」的打卡数推进——只统计今天以前的打卡，昨天没打今天就停在原地
+     * - 终态：满格
+     */
+    fun sigilProgress(contract: Contract, doneDates: Set<String>, now: Long): Float {
+        val p = when (contract.status) {
+            CONTRACT_COOLING, CONTRACT_PENDING_CONFIRM ->
+                if (contract.coolEndAt > contract.createdAt) {
+                    (now - contract.createdAt).toFloat() / (contract.coolEndAt - contract.createdAt)
+                } else 1f
+            CONTRACT_ACTIVE -> {
+                val start = if (contract.activatedAt > 0) contract.activatedAt else contract.createdAt
+                val startDate = Instant.ofEpochMilli(start)
+                    .atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                val today = Instant.ofEpochMilli(now)
+                    .atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                val settled = doneDates.count { it >= startDate && it < today }
+                val required = ceil(contract.minWeeklySubmits * contract.periodDays / 7.0)
+                    .toInt().coerceAtLeast(1)
+                settled.toFloat() / required
+            }
+            else -> 1f
+        }
+        return p.coerceIn(0f, 1f)
+    }
 
     /** 纯判定：给定契约 + 打卡记录 + 当前时间 */
     fun judge(contract: Contract, records: List<EvidenceRecord>, now: Long): Judgment {
@@ -67,8 +100,13 @@ object ContractEngine {
         }
 
         val fail = failReason.isNotEmpty()
+        val confirmOpen = contract.coolEndAt > 0 && now >= contract.coolEndAt - CONFIRM_WINDOW_MS
+        val sealedExpired = contract.coolEndAt > 0 && now >= contract.coolEndAt
         val newStatus = when {
-            contract.status == CONTRACT_COOLING && now >= contract.coolEndAt && contract.coolEndAt > 0 -> CONTRACT_PENDING_CONFIRM
+            // 封印期最后 24 小时才打开二次确认窗口
+            contract.status == CONTRACT_COOLING && confirmOpen -> CONTRACT_PENDING_CONFIRM
+            // 逾期仍未确认：自动解封，押金原路退回
+            contract.status == CONTRACT_PENDING_CONFIRM && sealedExpired -> CONTRACT_CANCELLED
             contract.status == CONTRACT_PENDING_CONFIRM -> CONTRACT_PENDING_CONFIRM   // 等用户二次确认
             contract.status == CONTRACT_ACTIVE && fail -> CONTRACT_FAILED
             contract.status == CONTRACT_ACTIVE && periodEnded -> CONTRACT_SUCCESS

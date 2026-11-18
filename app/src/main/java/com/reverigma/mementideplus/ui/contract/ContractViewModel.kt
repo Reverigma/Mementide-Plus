@@ -34,6 +34,7 @@ data class ContractDraft(
     val linkedHabitId: String = "",            // mode b 注入的已有习惯 id（空=mode a，需创建新习惯）
     val nameLocked: Boolean = false,           // mode b 时名称只读
     val minWeeklySubmits: Int = DEFAULT_MIN_WEEKLY_SUBMITS,  // 每周最低打卡次数
+    val minWeeklyFloor: Int = 1,               // 升格时不能低于原习惯的每周目标
     val periodDays: Int = 30,
     val depositAmount: Int = 100,
     val charities: List<Charity> = emptyList(),
@@ -57,7 +58,10 @@ class ContractViewModel @Inject constructor(
     val failureRate: StateFlow<FailureRateResult?> = _failureRate
 
     fun setName(v: String) { _draft.value = _draft.value.copy(name = v) }
-    fun setMinWeekly(n: Int) { _draft.value = _draft.value.copy(minWeeklySubmits = n.coerceIn(1, 7)) }
+    fun setMinWeekly(n: Int) {
+        val d = _draft.value
+        _draft.value = d.copy(minWeeklySubmits = n.coerceIn(d.minWeeklyFloor, 7))
+    }
     fun setAmount(amount: Int) { _draft.value = _draft.value.copy(depositAmount = amount.coerceIn(1, 100_000)) }
     fun setAgreed(a: Boolean) { _draft.value = _draft.value.copy(agreed = a) }
 
@@ -74,7 +78,19 @@ class ContractViewModel @Inject constructor(
      */
     fun startWithHabit(habitId: String, name: String) {
         if (habitId.isBlank()) return
-        _draft.value = _draft.value.copy(linkedHabitId = habitId, name = name, nameLocked = true)
+        viewModelScope.launch {
+            // 契约的每周次数只能等于或高于原习惯目标，不能更低
+            val floor = habitRepo.habits().first()
+                .find { it.id == habitId }?.targetPerWeek?.coerceIn(1, 7) ?: 1
+            val d = _draft.value
+            _draft.value = d.copy(
+                linkedHabitId = habitId,
+                name = name,
+                nameLocked = true,
+                minWeeklyFloor = floor,
+                minWeeklySubmits = d.minWeeklySubmits.coerceIn(floor, 7)
+            )
+        }
     }
 
     /** 进入公益机构步骤：从池中随机抽2个 */
@@ -133,11 +149,13 @@ class ContractViewModel @Inject constructor(
                 )
                 newId
             }
+            // 契约每周次数不低于原习惯目标（升格入口的门槛不能被滑动条绕开）
+            val contractWeekly = d.minWeeklySubmits.coerceIn(d.minWeeklyFloor, 7)
             val contract = Contract(
                 id = UUID.randomUUID().toString(),
                 name = d.name,
                 linkedHabitId = habitId,
-                minWeeklySubmits = d.minWeeklySubmits,
+                minWeeklySubmits = contractWeekly,
                 periodDays = d.periodDays,
                 depositAmount = d.depositAmount,
                 charityIds = d.charities.joinToString(",") { it.id },
@@ -147,6 +165,14 @@ class ContractViewModel @Inject constructor(
             )
             val ok = repo.create(contract)
             if (ok) {
+                // 升级已有习惯时，把习惯的每周目标同步到契约要求，避免卡片显示不一致
+                if (d.linkedHabitId.isNotBlank()) {
+                    habitRepo.habits().first().find { it.id == habitId }?.let { h ->
+                        if (h.targetPerWeek != contractWeekly) {
+                            habitRepo.updateHabit(h.copy(targetPerWeek = contractWeekly))
+                        }
+                    }
+                }
                 _draft.value = d.copy(step = ContractStep.DONE, contractId = contract.id)
                 HabitWidgetProvider.updateAll(appContext)
             }
