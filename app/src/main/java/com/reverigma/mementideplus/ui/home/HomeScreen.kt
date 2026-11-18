@@ -526,22 +526,39 @@ private fun HabitCard(
     val sigilSpin = remember { Animatable(0f) }
     // 冲击波方向：打卡=向外，取消打卡=向内坍缩
     var burstReverse by remember { mutableStateOf(false) }
-    // 头像上那枚阵：契约中按进度走；否则展示最近一次结局
-    val ringContract = activeContract ?: item.contractHistory.maxByOrNull { it.verdictAt }
-    val ringProgress = if (activeContract != null) {
-        ContractEngine.sigilProgress(activeContract, item.doneDates, System.currentTimeMillis())
-    } else 1f
-    val ringTone = when {
-        ringContract == null -> SigilTone.SEAL
-        ringContract.status == CONTRACT_SUCCESS -> SigilTone.GOLD
-        ringContract.status == CONTRACT_FAILED || ringContract.status == CONTRACT_CANCELLED -> SigilTone.RED
-        ringContract.status == CONTRACT_ACTIVE && ringProgress >= 0.999f -> SigilTone.GOLD
+    // 头像上那枚阵 = 状态凭证，不是装饰：
+    // 只有「已确认激活」的契约才亮阵（冷静期/待确认不给，避免零成本刷阵）。
+    // 结束后按「金契约抵扣失败契约」结算净战绩：净胜=金，打平=蓝，欠账=红阵（伤疤，14 天后愈合回蓝）。
+    val liveContract = activeContract?.takeIf { it.status == CONTRACT_ACTIVE }
+    val goldCount = item.contractHistory.count { it.status == CONTRACT_SUCCESS }
+    val scarCount = item.contractHistory.count { it.status == CONTRACT_FAILED }
+    val netScore = goldCount - scarCount
+    val latestScarAt = item.contractHistory
+        .filter { it.status == CONTRACT_FAILED }
+        .maxOfOrNull { it.verdictAt } ?: 0L
+    val scarFresh = latestScarAt > 0L &&
+        System.currentTimeMillis() - latestScarAt < 14L * 24 * 60 * 60 * 1000
+    val historyTone = when {
+        goldCount + scarCount == 0 -> null
+        netScore > 0 -> SigilTone.GOLD
+        netScore < 0 && scarFresh -> SigilTone.RED
         else -> SigilTone.SEAL
     }
+    val ringProgress = liveContract
+        ?.let { ContractEngine.sigilProgress(it, item.doneDates, System.currentTimeMillis()) }
+        ?: 1f
+    val ringTone = when {
+        liveContract != null && ringProgress >= 0.999f -> SigilTone.GOLD
+        liveContract != null -> SigilTone.SEAL
+        else -> historyTone ?: SigilTone.SEAL
+    }
+    val showRing = liveContract != null || historyTone != null
+    // 红阵伤疤化：无辉光、降饱和、加裂纹
+    val scarred = liveContract == null && ringTone == SigilTone.RED
     LaunchedEffect(item.doneToday) {
         if (item.doneToday && !lastDone) {
-            if (ringContract != null) {
-                // 卡片上带着阵（契约中 / 金 / 红）时，打卡都给这枚阵一次脉冲；普通习惯仍是小弹跳
+            if (showRing) {
+                // 卡片上带着阵时，打卡给这枚阵一次脉冲；普通习惯仍是小弹跳
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 launch {
                     popScale.snapTo(1f)
@@ -563,7 +580,7 @@ private fun HabitCard(
                 popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
             }
         } else if (!item.doneToday && lastDone) {
-            if (ringContract != null) {
+            if (showRing) {
                 // 取消打卡：阵法逆时针转回去，冲击波和火星朝阵心收
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 launch {
@@ -660,7 +677,7 @@ private fun HabitCard(
         ) {
             Box {
                 // 有进行中的契约 → 显示进度环；否则显示最近一次契约的结果环（成功金/失败红）
-                if (ringContract == null) {
+                if (!showRing) {
                     Surface(
                         shape = CircleShape,
                         color = tint.copy(alpha = 0.20f),
@@ -735,6 +752,9 @@ private fun HabitCard(
                         SigilProgress(
                             progress = ringProgress,
                             tone = ringTone,
+                            glow = !scarred && (liveContract != null || ringTone == SigilTone.GOLD),
+                            desaturate = scarred,
+                            scarred = scarred,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer { rotationZ = 360f * sigilSpin.value }
@@ -793,8 +813,11 @@ private fun HabitCard(
                         softWrap = false
                     )
                     // 契约勋章：每次结束留一枚，成功金色、失败/认输红色，永久累积
-                    if (item.contractHistory.isNotEmpty()) {
-                        val medals = item.contractHistory.sortedBy { it.verdictAt }
+                    // 勋章只记录真结果：金色履约 / 红色真损失；冷静期撤回不留勋章
+                    val medals = item.contractHistory
+                        .filter { it.status == CONTRACT_SUCCESS || it.status == CONTRACT_FAILED }
+                        .sortedBy { it.verdictAt }
+                    if (medals.isNotEmpty()) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
