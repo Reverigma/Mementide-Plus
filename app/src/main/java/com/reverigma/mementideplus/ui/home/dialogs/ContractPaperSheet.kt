@@ -4,7 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,21 +48,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverigma.mementideplus.R
 import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
 import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
 import com.reverigma.mementideplus.data.model.CONTRACT_COOLING
@@ -87,8 +100,7 @@ private val Scrim = Color(0xE60A0E13)
 
 private val PaperPadH = 24.dp
 private val PaperPadTop = 26.dp
-private val HeaderGlow = 78.dp
-private val HeaderSigil = 64.dp
+private val BackdropSize = 272.dp
 private val PaperShape = RoundedCornerShape(28.dp)
 
 /**
@@ -103,13 +115,19 @@ fun ContractPaperSheet(
     habit: Habit,
     contract: Contract,
     doneDates: Set<String>,
+    tone: SigilTone,
+    ghost: Boolean,
+    scars: Int,
+    goldAvailable: Int,
+    sigilValue: Float,
     originCard: Rect?,
     originSigil: Rect?,
     onDismiss: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onCancel: () -> Unit,
     onHistory: () -> Unit,
-    onConfirm: () -> Unit = {}
+    onConfirm: () -> Unit = {},
+    onCleanse: () -> Unit = {}
 ) {
     val now = System.currentTimeMillis()
     val today = DateUtils.todayStr()
@@ -130,16 +148,21 @@ fun ContractPaperSheet(
     val statusColor = if (contract.status == CONTRACT_ACTIVE) Accent else Warn
     val daysLeft = ContractEngine.daysLeft(contract, now).coerceAtLeast(0)
     val coolingLeft = ((contract.coolEndAt - now) / 86_400_000L).coerceAtLeast(0)
-    val sigilProgress = ContractEngine.sigilProgress(contract, doneDates, now)
-    val sigilTone = when {
-        contract.status == CONTRACT_SUCCESS -> SigilTone.GOLD
-        contract.status == CONTRACT_FAILED || contract.status == CONTRACT_CANCELLED -> SigilTone.RED
-        contract.status == CONTRACT_ACTIVE && sigilProgress >= 0.999f -> SigilTone.GOLD
-        else -> SigilTone.SEAL
-    }
+    val sigilProgress = sigilValue
     val tint = Color(habit.colorInt)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    // 抹疤是消耗品：纸面内先本地扣减，数据库更新后卡片与下次开纸自然同步
+    var localScars by remember(scars) { mutableStateOf(scars) }
+    var localGold by remember(goldAvailable) { mutableStateOf(goldAvailable) }
+    // 纸背巨阵：90 秒一圈，慢到像呼吸
+    val ringSpin = rememberInfiniteTransition(label = "sigilRing")
+    val ringAngle by ringSpin.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing)),
+        label = "sigilRingAngle"
+    )
 
     val anim = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
@@ -169,24 +192,23 @@ fun ContractPaperSheet(
     val cardRect = originCard?.translate(-overlayOrigin.x, -overlayOrigin.y)
     val startSigil = originSigil?.translate(-overlayOrigin.x, -overlayOrigin.y)
     val paper = paperRect
-    val placeholderSize = with(density) { HeaderSigil.toPx() }
+    val startSize = with(density) { 56.dp.toPx() }
+    val endSize = with(density) { BackdropSize.toPx() }
 
-    // 片段进度：纸面 0–1，阵法飞行 0.08–0.63，文字 0.26–0.60
-    val flightT = ((pv - 0.08f) / 0.55f).coerceIn(0f, 1f)
+    // 片段进度：纸面 0–1，阵法飞行 0.08–0.48，文字 0.40–0.70
+    val flightT = ((pv - 0.08f) / 0.40f).coerceIn(0f, 1f)
     val flightEase = flightT * flightT * (3f - 2f * flightT)
-    val contentAlpha = ((pv - 0.26f) / 0.34f).coerceIn(0f, 1f)
-    val takeOver = ((flightT - 0.88f) / 0.12f).coerceIn(0f, 1f)
+    val contentAlpha = ((pv - 0.40f) / 0.30f).coerceIn(0f, 1f)
+    val takeOver = ((flightT - 0.82f) / 0.18f).coerceIn(0f, 1f)
 
-    // 起飞点：卡片头像上的阵；落点：纸面抬头里那枚阵的最终位置
+    // 起飞点：卡片头像上的阵；落点：纸背巨阵的最终位置——同一枚阵飞进去长成背景
     val flightStart = startSigil ?: cardRect?.let {
-        val half = placeholderSize / 2f
+        val half = startSize / 2f
         Rect(it.center.x - half, it.center.y - half, it.center.x + half, it.center.y + half)
     }
     val flightEnd = paper?.let {
-        val cx = it.left + with(density) { (PaperPadH + HeaderGlow / 2).toPx() }
-        val cy = it.top + with(density) { (PaperPadTop + HeaderGlow / 2).toPx() }
-        val half = placeholderSize / 2f
-        Rect(cx - half, cy - half, cx + half, cy + half)
+        val half = endSize / 2f
+        Rect(it.center.x - half, it.center.y - half, it.center.x + half, it.center.y + half)
     }
 
     Box(
@@ -245,8 +267,36 @@ fun ContractPaperSheet(
                                 .shadow(24.dp, PaperShape)
                                 .clip(PaperShape)
                                 .background(PaperBg)
-                                .border(1.dp, Color(0x335FC6F5), PaperShape)
+                                .border(1.dp, tone.color.copy(alpha = 0.26f), PaperShape)
                         ) {
+                            // 整纸巨阵：压印的浮雕慢慢转，颜色直接取阵色（金纸就是金阵，灰阵就是灰阵）
+                            val backdropColor = when {
+                                ghost || tone == SigilTone.ASH -> Color(0xFF8A8F98)
+                                tone == SigilTone.GOLD -> Color(0xFFFFAA1E)
+                                tone == SigilTone.RED -> SigilTone.RED.color
+                                tone == SigilTone.EMBER -> SigilTone.EMBER.color
+                                else -> SigilTone.SEAL.color
+                            }
+                            val backdropAlpha = when (tone) {
+                                // 暖色在深色纸上对比低，要给得比蓝/灰更足才看得见颜色
+                                SigilTone.GOLD, SigilTone.RED, SigilTone.EMBER -> 0.22f
+                                else -> 0.13f
+                            }
+                            val backdropFilter = remember(backdropColor) {
+                                ColorFilter.tint(backdropColor, BlendMode.SrcIn)
+                            }
+                            Image(
+                                painter = painterResource(R.drawable.contract_sigil_deep),
+                                contentDescription = null,
+                                colorFilter = backdropFilter,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                .size(BackdropSize)
+                                    .graphicsLayer {
+                                        alpha = backdropAlpha * takeOver
+                                        rotationZ = ringAngle
+                                    }
+                            )
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -256,59 +306,14 @@ fun ContractPaperSheet(
                                     .padding(top = PaperPadTop, bottom = 20.dp)
                                     .navigationBarsPadding()
                             ) {
-                                // 抬头：签名印章 + 契约书（印章就是卡片头像上那一枚）
+                                // 抬头只留文字，阵交给纸背那一枚
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier.size(HeaderGlow),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer { alpha = takeOver }
-                                                .background(
-                                                    brush = Brush.radialGradient(
-                                                        colors = listOf(
-                                                            Color(0x335FC6F5),
-                                                            Color(0x005FC6F5)
-                                                        )
-                                                    ),
-                                                    shape = CircleShape
-                                                )
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(HeaderSigil)
-                                                .graphicsLayer { alpha = takeOver },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            SigilProgress(
-                                                progress = sigilProgress,
-                                                tone = sigilTone,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = tint.copy(alpha = 0.32f),
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    HabitIcon(
-                                                        iconName = habit.iconName,
-                                                        tint = tint,
-                                                        iconSize = 18
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Spacer(Modifier.width(12.dp))
                                     Column {
                                         Text("契约书", color = PaperMuted, fontSize = 12.sp, letterSpacing = 3.sp)
                                         Text(
                                             habit.name,
                                             color = PaperInk,
-                                            fontSize = 24.sp,
+                                            fontSize = 26.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -339,6 +344,56 @@ fun ContractPaperSheet(
                                 }
                                 TermRow("押金", "¥${contract.depositAmount}")
                                 TermRow("未达标", "押金全额捐出 · 不退还", valueColor = Danger)
+
+                                Spacer(Modifier.height(14.dp))
+                                HorizontalDivider(color = PaperLine)
+                                Spacer(Modifier.height(14.dp))
+
+                                // 阵纹：伤痕就是阵上的真实裂纹，点一枚就焚一次黄金契约
+                                Text("阵纹", color = PaperMuted, fontSize = 12.sp, letterSpacing = 2.sp)
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (localScars == 0) {
+                                        Text("阵上无伤", color = PaperMuted, fontSize = 13.sp)
+                                    } else {
+                                        val shown = localScars.coerceAtMost(5)
+                                        repeat(shown) {
+                                            BurnableScar(
+                                                enabled = localGold > 0,
+                                                onBurned = {
+                                                    onCleanse()
+                                                    localScars -= 1
+                                                    localGold -= 1
+                                                }
+                                            )
+                                        }
+                                        if (localScars > shown) {
+                                            Text(
+                                                "+${localScars - shown}",
+                                                color = PaperMuted,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        "黄金契约 ×$localGold",
+                                        color = if (localGold > 0) Warn else PaperMuted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                if (localScars > 0) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        if (localGold > 0) "点一枚伤痕，焚一次黄金契约。"
+                                        else "没有可用的黄金契约——先赢下一张，再来赎回旧伤。",
+                                        color = Color(0xFF6C7A88),
+                                        fontSize = 11.sp
+                                    )
+                                }
 
                                 Spacer(Modifier.height(18.dp))
 
@@ -471,19 +526,22 @@ fun ContractPaperSheet(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = HeaderGlow.value / HeaderSigil.value
-                            scaleY = HeaderGlow.value / HeaderSigil.value
+                            scaleX = 1.14f
+                            scaleY = 1.14f
                         }
                         .background(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0x335FC6F5), Color(0x005FC6F5))
+                                colors = listOf(
+                                    tone.color.copy(alpha = 0.30f),
+                                    tone.color.copy(alpha = 0f)
+                                )
                             ),
                             shape = CircleShape
                         )
                 )
                 SigilProgress(
                     progress = lit,
-                    tone = sigilTone,
+                    tone = tone,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer { rotationZ = 360f * t }
@@ -502,6 +560,39 @@ fun ContractPaperSheet(
     }
 }
 
+/** 阵上一道可点燃的伤痕：点一下会烧成余烬，然后回调扣一次黄金契约。 */
+@Composable
+private fun BurnableScar(enabled: Boolean, onBurned: () -> Unit) {
+    val burn = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier = Modifier
+            .size(46.dp)
+            .graphicsLayer {
+                val t = burn.value
+                scaleX = 1f - 0.5f * t
+                scaleY = 1f - 0.5f * t
+                alpha = 1f - t
+            }
+            .clickable(enabled = enabled) {
+                if (burn.value != 0f) return@clickable
+                scope.launch {
+                    burn.animateTo(1f, tween(420, easing = FastOutLinearInEasing))
+                    onBurned()
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        SigilProgress(
+            progress = 1f,
+            tone = SigilTone.RED,
+            modifier = Modifier.fillMaxSize(),
+            scars = 1,
+            glow = false
+        )
+    }
+}
+
 @Composable
 private fun TermRow(key: String, value: String, valueColor: Color = PaperInk) {
     Row(
@@ -517,19 +608,34 @@ private fun TermRow(key: String, value: String, valueColor: Color = PaperInk) {
 }
 
 @Composable
-private fun PaperButton(text: String, primary: Boolean, onClick: () -> Unit) {
+private fun PaperButton(
+    text: String,
+    primary: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (primary) Accent else Color(0xFF2A333C))
-            .clickable(onClick = onClick),
+            .background(
+                when {
+                    !enabled -> Color(0xFF232A31)
+                    primary -> Accent
+                    else -> Color(0xFF2A333C)
+                }
+            )
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
-            color = if (primary) Color(0xFF06222F) else PaperInk,
+            color = when {
+                !enabled -> Color(0xFF6C7A88)
+                primary -> Color(0xFF06222F)
+                else -> PaperInk
+            },
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold
         )

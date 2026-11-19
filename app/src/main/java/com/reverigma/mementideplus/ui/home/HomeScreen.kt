@@ -210,6 +210,7 @@ fun HomeScreen(
                         item = item,
                         showAdvanced = advancedMode,
                         posterEnabled = posterTap,
+                        contractReady = viewModel.contractBlockReason(item) == null,
                         onPoster = { habitPoster = item },
                         onToggle = {
                             val c = item.activeContract
@@ -287,10 +288,16 @@ fun HomeScreen(
     contractSheetFor?.let { item ->
         val c = item.activeContract
         if (c != null) {
+            val look = cardSigil(item, System.currentTimeMillis())
             ContractPaperSheet(
                 habit = item.habit,
                 contract = c,
                 doneDates = item.doneDates,
+                tone = look.tone,
+                ghost = look.ghost,
+                scars = look.scars,
+                goldAvailable = look.goldAvailable,
+                sigilValue = look.progress,
                 originCard = paperOriginCard,
                 originSigil = paperOriginSigil,
                 onDismiss = { contractSheetFor = null },
@@ -309,7 +316,8 @@ fun HomeScreen(
                 onConfirm = {
                     contractSheetFor = null
                     viewModel.activateContract(c.id)
-                }
+                },
+                onCleanse = { viewModel.cleanseScar(item) }
             )
         } else {
             contractSheetFor = null
@@ -494,6 +502,8 @@ private fun HabitCard(
     item: HabitItem,
     showAdvanced: Boolean,
     posterEnabled: Boolean,
+    /** 最近 7 天是否已达到立契门槛：长按外缘用淡金提示「够格立契」 */
+    contractReady: Boolean,
     onPoster: () -> Unit,
     onToggle: () -> Unit,
     onBackfill: () -> Unit,
@@ -516,7 +526,6 @@ private fun HabitCard(
     var sigilRect by remember { mutableStateOf<Rect?>(null) }
     // 长按进度：按住 500ms 描边合拢，中途松手就退回，按满震动
     val holdProgress = remember { Animatable(0f) }
-    val contractColor = MaterialTheme.colorScheme.primary
     // 打卡弹跳：只在「本次组合期间由未打卡变为已打卡」时触发一次。
     // lastDone 记录上一个状态；切页/滚动回来重新组合时 lastDone 初始为当前值，不会误弹。
     val popScale = remember { Animatable(1f) }
@@ -526,41 +535,41 @@ private fun HabitCard(
     val sigilSpin = remember { Animatable(0f) }
     // 冲击波方向：打卡=向外，取消打卡=向内坍缩
     var burstReverse by remember { mutableStateOf(false) }
-    // 头像上那枚阵 = 状态凭证，不是装饰：
-    // 只有「已确认激活」的契约才亮阵（冷静期/待确认不给，避免零成本刷阵）。
-    // 结束后按「金契约抵扣失败契约」结算净战绩：净胜=金，打平=蓝，欠账=红阵（伤疤，14 天后愈合回蓝）。
+    // 头像上那枚阵 = 状态凭证，不是装饰（规则见文件末尾的 cardSigil）。
+    // 有未结束契约时每分钟重算一次，让封印期的阵影随时间推进。
+    var sigilNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(activeContract?.id) {
+        while (activeContract != null) {
+            kotlinx.coroutines.delay(60_000)
+            sigilNow = System.currentTimeMillis()
+        }
+    }
+    val sigil = cardSigil(item, sigilNow)
     val liveContract = activeContract?.takeIf { it.status == CONTRACT_ACTIVE }
-    val goldCount = item.contractHistory.count { it.status == CONTRACT_SUCCESS }
-    val scarCount = item.contractHistory.count { it.status == CONTRACT_FAILED }
-    val netScore = goldCount - scarCount
-    val latestScarAt = item.contractHistory
-        .filter { it.status == CONTRACT_FAILED }
-        .maxOfOrNull { it.verdictAt } ?: 0L
-    val scarFresh = latestScarAt > 0L &&
-        System.currentTimeMillis() - latestScarAt < 14L * 24 * 60 * 60 * 1000
-    val historyTone = when {
-        goldCount + scarCount == 0 -> null
-        netScore > 0 -> SigilTone.GOLD
-        netScore < 0 && scarFresh -> SigilTone.RED
-        else -> SigilTone.SEAL
+    val ringProgress = sigil.progress
+    val ringTone = sigil.tone
+    val ghostRing = sigil.ghost
+    val showRing = sigil.show
+    val scars = sigil.scars
+    // 阵影是去饱和的阵，特效也要跟着去饱和——不能再冒出一圈亮蓝
+    val effectColor = if (ghostRing) Color(0xFF5F768C) else ringTone.color
+    // 长按外缘：颜色取阵色；没有阵时，够格立契用淡金，否则用墨线
+    val edgeInk = MaterialTheme.colorScheme.onSurfaceVariant
+    val edgeColor = when {
+        showRing -> effectColor
+        contractReady -> SigilTone.GOLD.color
+        else -> edgeInk
     }
-    val ringProgress = liveContract
-        ?.let { ContractEngine.sigilProgress(it, item.doneDates, System.currentTimeMillis()) }
-        ?: 1f
-    val ringTone = when {
-        liveContract != null && ringProgress >= 0.999f -> SigilTone.GOLD
-        liveContract != null -> SigilTone.SEAL
-        else -> historyTone ?: SigilTone.SEAL
+    val edgeWeight = when {
+        !showRing && contractReady -> 0.55f
+        !showRing -> 0.5f
+        ghostRing -> 0.5f
+        else -> 1f
     }
-    // 阵影：只属于尚未结束的契约（封印期/待确认）。一旦取消或结束就收走，避免靠「立契→取消」刷外观
-    val ghostRing = liveContract == null && activeContract != null && historyTone == null
-    val showRing = liveContract != null || historyTone != null || ghostRing
-    // 红阵伤疤化：无辉光、降饱和、加裂纹
-    val scarred = liveContract == null && ringTone == SigilTone.RED
     LaunchedEffect(item.doneToday) {
         if (item.doneToday && !lastDone) {
-            if (showRing && !ghostRing) {
-                // 卡片上带着亮的阵时，打卡给这枚阵一次脉冲；阵影和普通习惯仍是小弹跳
+            if (showRing) {
+                // 卡片上带着阵（含阵影）时，打卡给这枚阵一次脉冲；普通习惯仍是小弹跳
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 launch {
                     popScale.snapTo(1f)
@@ -582,7 +591,7 @@ private fun HabitCard(
                 popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
             }
         } else if (!item.doneToday && lastDone) {
-            if (showRing && !ghostRing) {
+            if (showRing) {
                 // 取消打卡：阵法逆时针转回去，冲击波和火星朝阵心收
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 launch {
@@ -619,13 +628,7 @@ private fun HabitCard(
             }
             .then(
                 if (activeContract != null) {
-                    Modifier.border(
-                        1.5.dp,
-                        contractColor.copy(
-                            alpha = if (activeContract.status == CONTRACT_COOLING) 0.28f else 0.45f
-                        ),
-                        RoundedCornerShape(20.dp)
-                    )
+                    Modifier.border(1.dp, edgeInk.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
                 } else Modifier
             )
             .pointerInput(item.habit.id, activeContract?.id, activeContract?.status) {
@@ -657,7 +660,7 @@ private fun HabitCard(
                 val p = holdProgress.value
                 if (p > 0.01f) {
                     drawRoundRect(
-                        color = contractColor.copy(alpha = 0.9f * p),
+                        color = edgeColor.copy(alpha = 0.9f * p * edgeWeight),
                         cornerRadius = CornerRadius(20.dp.toPx()),
                         style = Stroke(width = 1.dp.toPx() + 2.dp.toPx() * p)
                     )
@@ -666,7 +669,7 @@ private fun HabitCard(
                 val burst = sigilBurst.value
                 if (burst > 0f && burst < 1f) {
                     drawRoundRect(
-                        color = contractColor.copy(alpha = 0.6f * sin(PI.toFloat() * burst)),
+                        color = effectColor.copy(alpha = 0.6f * sin(PI.toFloat() * burst)),
                         cornerRadius = CornerRadius(20.dp.toPx()),
                         style = Stroke(width = 1.5.dp.toPx())
                     )
@@ -718,10 +721,9 @@ private fun HabitCard(
                                     drawCircle(
                                         brush = Brush.radialGradient(
                                             colors = listOf(
-                                                ringTone.color.copy(
+                                                effectColor.copy(
                                                     alpha = if (rev) 0.12f + 0.3f * t else 0.34f * fade
-                                                ),
-                                                Color.Transparent
+                                                ),                                                Color.Transparent
                                             ),
                                             center = center,
                                             radius = base * 1.5f
@@ -729,7 +731,7 @@ private fun HabitCard(
                                         radius = base * 1.5f
                                     )
                                     drawCircle(
-                                        color = ringTone.color.copy(alpha = 0.55f * fade),
+                                        color = effectColor.copy(alpha = 0.55f * fade),
                                         radius = base * (1f + 0.62f * u),
                                         style = Stroke(
                                             width = 0.6.dp.toPx() + 1.8.dp.toPx() * fade
@@ -739,7 +741,7 @@ private fun HabitCard(
                                         val a = i * (PI.toFloat() / 4f)
                                         val dist = base * (0.72f + 0.9f * u)
                                         drawCircle(
-                                            color = ringTone.color.copy(alpha = 0.85f * fade),
+                                            color = effectColor.copy(alpha = 0.85f * fade),
                                             radius = (1.2.dp.toPx() * fade).coerceAtLeast(0.3.dp.toPx()),
                                             center = Offset(
                                                 center.x + cos(a) * dist,
@@ -754,9 +756,8 @@ private fun HabitCard(
                         SigilProgress(
                             progress = ringProgress,
                             tone = ringTone,
-                            glow = !scarred && (liveContract != null || ringTone == SigilTone.GOLD),
-                            desaturate = scarred,
-                            scarred = scarred,
+                            glow = liveContract != null || ringTone == SigilTone.GOLD,
+                            scars = scars,
                             ghost = ghostRing,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -817,9 +818,13 @@ private fun HabitCard(
                     )
                     // 契约勋章：每次结束留一枚，成功金色、失败/认输红色，永久累积
                     // 勋章只记录真结果：金色履约 / 红色真损失；冷静期撤回不留勋章
-                    val medals = item.contractHistory
-                        .filter { it.status == CONTRACT_SUCCESS || it.status == CONTRACT_FAILED }
+                    val successes = item.contractHistory.filter { it.status == CONTRACT_SUCCESS }
+                    // 被抹去的伤痕也从业履里撤掉（从最旧的一笔失败开始）
+                    val failures = item.contractHistory
+                        .filter { it.status == CONTRACT_FAILED }
                         .sortedBy { it.verdictAt }
+                        .drop(item.habit.forgivenScars.coerceAtLeast(0))
+                    val medals = (successes + failures).sortedBy { it.verdictAt }
                     if (medals.isNotEmpty()) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -858,7 +863,7 @@ private fun HabitCard(
                             color = if (c.status == CONTRACT_PENDING_CONFIRM) {
                                 MaterialTheme.colorScheme.error
                             } else {
-                                contractColor
+                                effectColor
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -977,4 +982,73 @@ private fun contractStatusLabel(s: String): String = when (s) {
     CONTRACT_PENDING_CONFIRM -> "待二次确认"
     else -> "封印中"
 }
+
+/** 卡片头像上那枚阵的样子：卡片和契约纸共用同一份判定，保证开纸时颜色不跳。 */
+private data class CardSigil(
+    val show: Boolean,
+    val tone: SigilTone,
+    val progress: Float,
+    val ghost: Boolean,
+    /** 永久伤痕（失败数 − 已抹去数） */
+    val scars: Int,
+    /** 还能用来抹伤痕的黄金契约次数（成功数 − 已抹去数） */
+    val goldAvailable: Int
+)
+
+private const val SIGIL_DAY_MS = 86_400_000L
+private const val SIGIL_SCAR_FRESH_MS = 14L * SIGIL_DAY_MS
+private const val SIGIL_EMBER_MS = 90L * SIGIL_DAY_MS
+
+/**
+ * 阵火 + 伤疤模型：
+ * - 颜色只看「最近一次真结果」：成功→金；失败 14 天内→新伤红；失败 90 天内→余烬；更久→灰烬。
+ * - 蓝色只属于进行中的契约，不再用来表示「打平」或「愈合」。
+ * - 伤痕永久留在阵上，只能靠消耗黄金契约主动抹去。
+ */
+private fun cardSigil(item: HabitItem, now: Long): CardSigil {
+    val contract = item.activeContract
+    val live = contract?.takeIf { it.status == CONTRACT_ACTIVE }
+    val results = item.contractHistory.filter {
+        it.status == CONTRACT_SUCCESS || it.status == CONTRACT_FAILED
+    }
+    val goldCount = results.count { it.status == CONTRACT_SUCCESS }
+    val failCount = results.size - goldCount
+    val forgiven = item.habit.forgivenScars.coerceAtLeast(0)
+    val scars = (failCount - forgiven).coerceAtLeast(0)
+    val goldAvailable = (goldCount - forgiven).coerceAtLeast(0)
+
+    val last = results.maxByOrNull { it.verdictAt }
+    val sinceLast = if (last != null) (now - last.verdictAt).coerceAtLeast(0L) else Long.MAX_VALUE
+    val historyTone = when {
+        last == null -> null
+        last.status == CONTRACT_SUCCESS && sinceLast <= SIGIL_EMBER_MS -> SigilTone.GOLD
+        last.status == CONTRACT_FAILED && sinceLast <= SIGIL_SCAR_FRESH_MS -> SigilTone.RED
+        last.status == CONTRACT_FAILED && sinceLast <= SIGIL_EMBER_MS -> SigilTone.EMBER
+        else -> SigilTone.ASH
+    }
+    // 进度：进行中按打卡推进；已有履历时整枚保持满格（履历不因新契约封印而熄灭），
+    // 没有任何履历的阵影才按封印倒计时点亮。
+    val progress = when {
+        live != null -> ContractEngine.sigilProgress(live, item.doneDates, now)
+        historyTone != null -> 1f
+        contract != null -> ContractEngine.sigilProgress(contract, item.doneDates, now)
+        else -> 1f
+    }
+    val tone = when {
+        live != null && progress >= 0.999f -> SigilTone.GOLD
+        live != null -> SigilTone.SEAL
+        else -> historyTone ?: SigilTone.SEAL
+    }
+    // 阵影：只属于尚未结束的契约（封印期/待确认）。取消或结束后立刻收走
+    val ghost = live == null && contract != null && historyTone == null
+    return CardSigil(
+        show = live != null || historyTone != null || ghost,
+        tone = tone,
+        progress = progress,
+        ghost = ghost,
+        scars = scars,
+        goldAvailable = goldAvailable
+    )
+}
+
 

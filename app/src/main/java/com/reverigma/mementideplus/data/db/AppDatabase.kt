@@ -17,7 +17,7 @@ import com.reverigma.mementideplus.data.model.EvidenceRecord
 
 @Database(
     entities = [Habit::class, HabitRecord::class, Anniversary::class, Contract::class, EvidenceRecord::class],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -190,6 +190,13 @@ abstract class AppDatabase : RoomDatabase() {
                 """.trimIndent()
                 db.execSQL("UPDATE habits SET colorInt = $remap")
                 db.execSQL("UPDATE anniversaries SET colorInt = $remap")
+            }
+        }
+
+        /** v11 -> v12：habits 加 forgivenScars（用黄金契约抹去的伤痕数，默认 0） */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN forgivenScars INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

@@ -15,5 +15,7 @@ data class Habit(
     val colorInt: Int = 0xFF1F7FD0.toInt(),   // 默认天青蓝（与主题强调色同族）
     val targetPerWeek: Int = 7,
     val sortOrder: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** 已用黄金契约抹去的伤痕数（1 次黄金契约 = 1 道伤痕） */
+    val forgivenScars: Int = 0
 )

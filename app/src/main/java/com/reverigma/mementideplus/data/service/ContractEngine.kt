@@ -49,12 +49,13 @@ object ContractEngine {
                 val start = if (contract.activatedAt > 0) contract.activatedAt else contract.createdAt
                 val startDate = Instant.ofEpochMilli(start)
                     .atZone(ZoneId.systemDefault()).toLocalDate().toString()
-                val today = Instant.ofEpochMilli(now)
-                    .atZone(ZoneId.systemDefault()).toLocalDate().toString()
-                val settled = doneDates.count { it >= startDate && it < today }
-                val required = ceil(contract.minWeeklySubmits * contract.periodDays / 7.0)
-                    .toInt().coerceAtLeast(1)
-                settled.toFloat() / required
+                // 与 judge 的「平均每周」口径一致：总次数 ÷（每周要求 × 总周数），
+                // 满格就等价于「按当前节奏能通过」，不会出现故意达不成满格的假进度。
+                // 含今天的打卡：点完立即亮一格，取消今天立即退回一格。
+                val done = doneDates.count { it >= startDate }
+                val weeks = ceil(contract.periodDays / 7.0).toInt().coerceAtLeast(1)
+                val required = contract.minWeeklySubmits.coerceAtLeast(1) * weeks
+                done.toFloat() / required
             }
             else -> 1f
         }

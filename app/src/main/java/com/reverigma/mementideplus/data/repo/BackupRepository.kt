@@ -61,6 +61,7 @@ class BackupRepository @Inject constructor(
                 put("targetPerWeek", h.targetPerWeek)
                 put("sortOrder", h.sortOrder)
                 put("createdAt", h.createdAt)
+                put("forgivenScars", h.forgivenScars)
             })
         }
         root.put("habits", jh)
@@ -157,7 +158,8 @@ class BackupRepository @Inject constructor(
                     colorInt = o.optInt("colorInt", 0xFF1F7FD0.toInt()),
                     targetPerWeek = o.optInt("targetPerWeek", 7),
                     sortOrder = o.optInt("sortOrder", i),
-                    createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                    forgivenScars = o.optInt("forgivenScars", 0)
                 )
             )
         }

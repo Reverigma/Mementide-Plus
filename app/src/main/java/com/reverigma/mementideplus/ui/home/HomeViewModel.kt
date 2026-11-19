@@ -243,6 +243,30 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 抹去一道旧伤：消耗 1 次黄金契约（一次成功履历），永久减少一道伤痕，不可撤销。
+     * 账本记在习惯的 forgivenScars 上：伤痕 = 失败数 − forgiven，可用黄金契约 = 成功数 − forgiven。
+     */
+    fun cleanseScar(item: HabitItem) {
+        viewModelScope.launch {
+            val forgiven = item.habit.forgivenScars.coerceAtLeast(0)
+            val scars = item.contractHistory.count { it.status == CONTRACT_FAILED } - forgiven
+            val gold = item.contractHistory.count { it.status == CONTRACT_SUCCESS } - forgiven
+            if (scars <= 0) {
+                _taunt.value = "这枚阵上没有可抹去的伤痕。"
+                return@launch
+            }
+            if (gold <= 0) {
+                _taunt.value = "没有可用的黄金契约。先赢下一张，再来赎回旧伤。"
+                return@launch
+            }
+            repo.updateHabit(item.habit.copy(forgivenScars = forgiven + 1))
+            _taunt.value = "旧伤抹去一道。剩下的疤会替你记住代价。"
+            refresh()
+            HabitWidgetProvider.updateAll(appContext)
+        }
+    }
+
     /** 契约今日打卡：图+文+或空；同时给关联习惯写打卡记录，刷新 widget */
     fun submitContractCheckin(contractId: String, photoPath: String, note: String) {
         viewModelScope.launch {

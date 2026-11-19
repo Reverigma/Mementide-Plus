@@ -21,19 +21,28 @@ import com.reverigma.mementideplus.R
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** 魔法阵配色：封印/进行中为天青，履约完成为金，失败或认输为红 */
+/**
+ * 魔法阵配色（阵火 + 伤疤模型）：
+ * - SEAL 天青：契约进行中（唯一使用蓝色的场景）
+ * - GOLD 金：最近一次结算成功，炉火正旺
+ * - RED 红：14 天内的新伤
+ * - EMBER 余烬：失败已进入冷却，火还暗着烧
+ * - ASH 灰烬：长期没有结算，火熄了
+ * 伤疤与颜色独立：裂痕数量 = 真实失败次数 − 已抹去次数，永久留在阵上。
+ */
 enum class SigilTone(val color: Color) {
-    SEAL(Color(0xFF5FC6F5)),
+    SEAL(Color(0xFF277FDA)),
     GOLD(Color(0xFFFFC94D)),
-    RED(Color(0xFFE5544B))
+    RED(Color(0xFFE5544B)),
+    EMBER(Color(0xFFB0553B)),
+    ASH(Color(0xFF8A8F98))
 }
 
 /**
  * 用魔法阵外圈尖角表示契约进度：按角度均分，进度每推进一段就点亮一批尖角。
- * @param progress 0f–1f；>=1 时整枚点亮并换色、加辉光
- * @param desaturate 降饱和（红阵伤疤化用）
- * @param scarred 在阵上压两道暗色裂纹
- * @param ghost 阵影：只立契未生效/只有撤回时，保留图案但压暗去色，不发光
+ * @param progress 0f–1f；>=1 时整枚点亮并换色
+ * @param scars 永久伤痕数量：0–3 道，按数量在阵上压暗色裂纹
+ * @param ghost 阵影：只立契未生效且没有履历时，保留图案但压暗去色，不发光
  */
 @Composable
 fun SigilProgress(
@@ -42,16 +51,15 @@ fun SigilProgress(
     modifier: Modifier = Modifier,
     startAngle: Float = 135f,
     glow: Boolean = true,
-    desaturate: Boolean = false,
-    scarred: Boolean = false,
+    scars: Int = 0,
     ghost: Boolean = false
 ) {
-    val seal = ImageBitmap.imageResource(R.drawable.contract_sigil)
+    val seal = ImageBitmap.imageResource(R.drawable.contract_sigil_deep)
     val gold = ImageBitmap.imageResource(R.drawable.contract_sigil_gold)
     val red = ImageBitmap.imageResource(R.drawable.contract_sigil_red)
     val saturation = when {
-        ghost -> 0.25f
-        desaturate -> 0.7f
+        ghost || tone == SigilTone.ASH -> 0.2f
+        tone == SigilTone.EMBER -> 0.55f
         else -> 1f
     }
     val filter = remember(saturation) {
@@ -69,8 +77,20 @@ fun SigilProgress(
         val dst = IntSize(side.roundToInt(), side.roundToInt())
         val p = progress.coerceIn(0f, 1f)
 
-        // 未点亮：整体压暗
-        drawImage(seal, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.55f else 0.45f, colorFilter = filter)
+        // 未点亮：整体压暗（蓝阵不能太淡，否则在白卡上会显得比金/红小一圈）
+        drawImage(seal, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.55f else 0.62f, colorFilter = filter)
+
+        // 进行中的阵即使只点亮了一部分，也给一层很淡的辉光，撑住存在感
+        if (glow && !ghost && p < 0.999f) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(tone.color.copy(alpha = 0.16f), Color.Transparent),
+                    center = center,
+                    radius = side * 0.7f
+                ),
+                radius = side * 0.7f
+            )
+        }
 
         if (p > 0.001f) {
             if (p < 0.999f) {
@@ -81,8 +101,8 @@ fun SigilProgress(
                     drawImage(seal, dstOffset = offset, dstSize = dst, colorFilter = filter)
                 }
             } else {
-                // 全部点亮：用专门的金色/红色原图，并加辉光
-                if (glow && !ghost) {
+                // 全部点亮：用专门的金色/红色原图
+                if (glow && !ghost && tone != SigilTone.EMBER && tone != SigilTone.ASH) {
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(tone.color.copy(alpha = 0.45f), Color.Transparent),
@@ -95,38 +115,47 @@ fun SigilProgress(
                 val lit = when (tone) {
                     SigilTone.GOLD -> gold
                     SigilTone.RED -> red
+                    SigilTone.EMBER -> red
+                    SigilTone.ASH -> seal
                     SigilTone.SEAL -> seal
                 }
                 drawImage(lit, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.62f else 1f, colorFilter = filter)
+            }
+        }
 
-                if (scarred) {
-                    // 两道裂纹：先画暗色主裂，再压一条极细的高光，像真的裂开
-                    val w = side
-                    val crack1 = Path().apply {
-                        moveTo(left + w * 0.26f, top + w * 0.14f)
-                        lineTo(left + w * 0.47f, top + w * 0.40f)
-                        lineTo(left + w * 0.38f, top + w * 0.56f)
-                        lineTo(left + w * 0.52f, top + w * 0.78f)
-                        lineTo(left + w * 0.44f, top + w * 0.92f)
-                    }
-                    val crack2 = Path().apply {
-                        moveTo(left + w * 0.78f, top + w * 0.24f)
-                        lineTo(left + w * 0.64f, top + w * 0.42f)
-                        lineTo(left + w * 0.74f, top + w * 0.60f)
-                    }
-                    for (path in listOf(crack1, crack2)) {
-                        drawPath(
-                            path = path,
-                            color = Color(0xCC0B0E12),
-                            style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
-                        )
-                        drawPath(
-                            path = path,
-                            color = Color(0x40FFFFFF),
-                            style = Stroke(width = w * 0.014f, cap = StrokeCap.Round)
-                        )
-                    }
+        // 永久伤痕：每碎一次一道，最多画三道；不随愈合消失
+        val crackCount = scars.coerceIn(0, 3)
+        if (crackCount > 0) {
+            val w = side
+            val cracks = listOf(
+                Path().apply {
+                    moveTo(left + w * 0.26f, top + w * 0.14f)
+                    lineTo(left + w * 0.47f, top + w * 0.40f)
+                    lineTo(left + w * 0.38f, top + w * 0.56f)
+                    lineTo(left + w * 0.52f, top + w * 0.78f)
+                    lineTo(left + w * 0.44f, top + w * 0.92f)
+                },
+                Path().apply {
+                    moveTo(left + w * 0.78f, top + w * 0.24f)
+                    lineTo(left + w * 0.64f, top + w * 0.42f)
+                    lineTo(left + w * 0.74f, top + w * 0.60f)
+                },
+                Path().apply {
+                    moveTo(left + w * 0.18f, top + w * 0.62f)
+                    lineTo(left + w * 0.30f, top + w * 0.74f)
                 }
+            )
+            for (path in cracks.take(crackCount)) {
+                drawPath(
+                    path = path,
+                    color = Color(0xCC0B0E12),
+                    style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
+                )
+                drawPath(
+                    path = path,
+                    color = Color(0x40FFFFFF),
+                    style = Stroke(width = w * 0.014f, cap = StrokeCap.Round)
+                )
             }
         }
     }
