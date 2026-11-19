@@ -552,13 +552,15 @@ private fun HabitCard(
         liveContract != null -> SigilTone.SEAL
         else -> historyTone ?: SigilTone.SEAL
     }
-    val showRing = liveContract != null || historyTone != null
+    // 阵影：只属于尚未结束的契约（封印期/待确认）。一旦取消或结束就收走，避免靠「立契→取消」刷外观
+    val ghostRing = liveContract == null && activeContract != null && historyTone == null
+    val showRing = liveContract != null || historyTone != null || ghostRing
     // 红阵伤疤化：无辉光、降饱和、加裂纹
     val scarred = liveContract == null && ringTone == SigilTone.RED
     LaunchedEffect(item.doneToday) {
         if (item.doneToday && !lastDone) {
-            if (showRing) {
-                // 卡片上带着阵时，打卡给这枚阵一次脉冲；普通习惯仍是小弹跳
+            if (showRing && !ghostRing) {
+                // 卡片上带着亮的阵时，打卡给这枚阵一次脉冲；阵影和普通习惯仍是小弹跳
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 launch {
                     popScale.snapTo(1f)
@@ -580,7 +582,7 @@ private fun HabitCard(
                 popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
             }
         } else if (!item.doneToday && lastDone) {
-            if (showRing) {
+            if (showRing && !ghostRing) {
                 // 取消打卡：阵法逆时针转回去，冲击波和火星朝阵心收
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 launch {
@@ -755,6 +757,7 @@ private fun HabitCard(
                             glow = !scarred && (liveContract != null || ringTone == SigilTone.GOLD),
                             desaturate = scarred,
                             scarred = scarred,
+                            ghost = ghostRing,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer { rotationZ = 360f * sigilSpin.value }

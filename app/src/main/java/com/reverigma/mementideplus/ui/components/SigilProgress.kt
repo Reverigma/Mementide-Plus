@@ -33,6 +33,7 @@ enum class SigilTone(val color: Color) {
  * @param progress 0f–1f；>=1 时整枚点亮并换色、加辉光
  * @param desaturate 降饱和（红阵伤疤化用）
  * @param scarred 在阵上压两道暗色裂纹
+ * @param ghost 阵影：只立契未生效/只有撤回时，保留图案但压暗去色，不发光
  */
 @Composable
 fun SigilProgress(
@@ -42,14 +43,20 @@ fun SigilProgress(
     startAngle: Float = 135f,
     glow: Boolean = true,
     desaturate: Boolean = false,
-    scarred: Boolean = false
+    scarred: Boolean = false,
+    ghost: Boolean = false
 ) {
     val seal = ImageBitmap.imageResource(R.drawable.contract_sigil)
     val gold = ImageBitmap.imageResource(R.drawable.contract_sigil_gold)
     val red = ImageBitmap.imageResource(R.drawable.contract_sigil_red)
-    val filter = remember(desaturate) {
-        if (desaturate) {
-            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.7f) })
+    val saturation = when {
+        ghost -> 0.25f
+        desaturate -> 0.7f
+        else -> 1f
+    }
+    val filter = remember(saturation) {
+        if (saturation < 1f) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
         } else {
             null
         }
@@ -63,7 +70,7 @@ fun SigilProgress(
         val p = progress.coerceIn(0f, 1f)
 
         // 未点亮：整体压暗
-        drawImage(seal, dstOffset = offset, dstSize = dst, alpha = 0.45f, colorFilter = filter)
+        drawImage(seal, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.55f else 0.45f, colorFilter = filter)
 
         if (p > 0.001f) {
             if (p < 0.999f) {
@@ -75,7 +82,7 @@ fun SigilProgress(
                 }
             } else {
                 // 全部点亮：用专门的金色/红色原图，并加辉光
-                if (glow) {
+                if (glow && !ghost) {
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(tone.color.copy(alpha = 0.45f), Color.Transparent),
@@ -90,7 +97,7 @@ fun SigilProgress(
                     SigilTone.RED -> red
                     SigilTone.SEAL -> seal
                 }
-                drawImage(lit, dstOffset = offset, dstSize = dst, colorFilter = filter)
+                drawImage(lit, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.62f else 1f, colorFilter = filter)
 
                 if (scarred) {
                     // 两道裂纹：先画暗色主裂，再压一条极细的高光，像真的裂开
