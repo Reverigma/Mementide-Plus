@@ -117,6 +117,7 @@ import com.reverigma.mementideplus.ui.components.OnResumeRefresh
 import com.reverigma.mementideplus.ui.components.PosterDialog
 import com.reverigma.mementideplus.ui.components.SigilProgress
 import com.reverigma.mementideplus.ui.components.SigilTone
+import com.reverigma.mementideplus.ui.components.displayColor
 import com.reverigma.mementideplus.ui.home.dialogs.BackfillDateDialog
 import com.reverigma.mementideplus.ui.home.dialogs.ContractPaperSheet
 import com.reverigma.mementideplus.ui.home.dialogs.SurrenderContractDialog
@@ -154,7 +155,6 @@ fun HomeScreen(
     var contractSheetFor by remember { mutableStateOf<HabitItem?>(null) }
     // 契约纸的展开原点：卡片矩形 + 头像魔法阵矩形（窗口坐标）
     var paperOriginCard by remember { mutableStateOf<Rect?>(null) }
-    var paperOriginSigil by remember { mutableStateOf<Rect?>(null) }
 
     // 契约纸展开时通知外层收起 Dock/FAB（它们在 NavHost 之上，会浮在纸上）
     LaunchedEffect(contractSheetFor) {
@@ -234,9 +234,8 @@ fun HomeScreen(
                             if (reason != null) viewModel.taunt(reason)
                             else onStartContractForHabit(item.habit.id, item.habit.name)
                         },
-                        onOpenContract = { card, sigil ->
+                        onOpenContract = { card ->
                             paperOriginCard = card
-                            paperOriginSigil = sigil
                             contractSheetFor = item
                         },
                         onHistory = { historyFor = item }
@@ -285,7 +284,12 @@ fun HomeScreen(
     }
 
     // 长按已立契的卡片 → 契约纸
-    contractSheetFor?.let { item ->
+    // 手势闭包可能持有打卡前的旧快照，这里按 id 从最新 state 取一次，纸面才不会显示过期铭文
+    val sheetItem = contractSheetFor?.let { chosen ->
+        state.items.firstOrNull { it.habit.id == chosen.habit.id }
+    }
+    if (sheetItem != null) {
+        val item = sheetItem
         val c = item.activeContract
         if (c != null) {
             val look = cardSigil(item, System.currentTimeMillis())
@@ -299,7 +303,6 @@ fun HomeScreen(
                 goldAvailable = look.goldAvailable,
                 sigilValue = look.progress,
                 originCard = paperOriginCard,
-                originSigil = paperOriginSigil,
                 onDismiss = { contractSheetFor = null },
                 onSubmitEvidence = {
                     contractSheetFor = null
@@ -513,7 +516,7 @@ private fun HabitCard(
     onCancelContract: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onStartContractForHabit: () -> Unit,
-    onOpenContract: (Rect, Rect?) -> Unit,
+    onOpenContract: (Rect) -> Unit,
     onHistory: () -> Unit
 ) {
     val h = item.habit
@@ -523,7 +526,6 @@ private fun HabitCard(
     val scope = rememberCoroutineScope()
     // 卡片 / 头像魔法阵在窗口中的位置：契约纸从卡片原位长出来，阵法从原地起飞
     var cardRect by remember { mutableStateOf(Rect.Zero) }
-    var sigilRect by remember { mutableStateOf<Rect?>(null) }
     // 长按进度：按住 500ms 描边合拢，中途松手就退回，按满震动
     val holdProgress = remember { Animatable(0f) }
     // 打卡弹跳：只在「本次组合期间由未打卡变为已打卡」时触发一次。
@@ -551,8 +553,7 @@ private fun HabitCard(
     val ghostRing = sigil.ghost
     val showRing = sigil.show
     val scars = sigil.scars
-    // 阵影是去饱和的阵，特效也要跟着去饱和——不能再冒出一圈亮蓝
-    val effectColor = if (ghostRing) Color(0xFF5F768C) else ringTone.color
+    val effectColor = ringTone.displayColor(ghostRing)
     // 长按外缘：颜色取阵色；没有阵时，够格立契用淡金，否则用墨线
     val edgeInk = MaterialTheme.colorScheme.onSurfaceVariant
     val edgeColor = when {
@@ -651,7 +652,7 @@ private fun HabitCard(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         scope.launch { holdProgress.snapTo(0f) }
                         if (activeContract == null) onStartContractForHabit()
-                        else onOpenContract(cardRect, sigilRect)
+                        else onOpenContract(cardRect)
                     }
                 )
             }
@@ -708,7 +709,6 @@ private fun HabitCard(
                     Box(
                         modifier = Modifier
                             .size(56.dp)
-                            .onGloballyPositioned { sigilRect = it.boundsInRoot() }
                             .graphicsLayer { scaleX = popScale.value; scaleY = popScale.value }
                             .drawBehind {
                                 // 打卡：柔光 + 冲击波 + 八向火星；取消打卡：同样的元素反向收回

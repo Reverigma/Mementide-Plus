@@ -5,12 +5,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -20,6 +22,13 @@ import androidx.compose.ui.unit.IntSize
 import com.reverigma.mementideplus.R
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+/**
+ * 阵的语义：五角星和紧贴它的小圈是"当前阶段"，不再变动；
+ * 从这条线往外——外圈、尖刺根部到刺尖——才是"下一阶段的累积"。
+ * 0.56 正好落在小圈外侧、外圈内侧的间隙里。
+ */
+private const val BandInnerRatio = 0.56f
 
 /**
  * 魔法阵配色（阵火 + 伤疤模型）：
@@ -36,6 +45,13 @@ enum class SigilTone(val color: Color) {
     RED(Color(0xFFE5544B)),
     EMBER(Color(0xFFB0553B)),
     ASH(Color(0xFF8A8F98))
+}
+
+/** 阵在界面上实际呈现的颜色：阵影是去饱和的灰蓝，灰烬本身就是灰。所有衍生特效都该用它。 */
+fun SigilTone.displayColor(ghost: Boolean): Color = when {
+    ghost -> Color(0xFF5F768C)
+    this == SigilTone.ASH -> SigilTone.ASH.color
+    else -> color
 }
 
 /**
@@ -69,6 +85,14 @@ fun SigilProgress(
             null
         }
     }
+    // 未点亮的阵再压暗、降饱和一档，已扫过的扇形才有明显色差
+    val unlitFilter = remember(saturation) {
+        val m = ColorMatrix().apply { setToSaturation(saturation * 0.55f) }
+        for (row in 0..2) {
+            for (col in 0..3) m[row, col] = m[row, col] * 0.62f
+        }
+        ColorFilter.colorMatrix(m)
+    }
     Canvas(modifier = modifier) {
         val side = min(size.width, size.height)
         val left = (size.width - side) / 2f
@@ -76,9 +100,15 @@ fun SigilProgress(
         val offset = IntOffset(left.roundToInt(), top.roundToInt())
         val dst = IntSize(side.roundToInt(), side.roundToInt())
         val p = progress.coerceIn(0f, 1f)
+        // 底色和已点亮的扇形都用这枚阵自己的图：金阵的未点亮部分也必须是暗金，不能是蓝
+        val baseImage = when (tone) {
+            SigilTone.GOLD -> gold
+            SigilTone.RED, SigilTone.EMBER -> red
+            else -> seal
+        }
 
         // 未点亮：整体压暗（蓝阵不能太淡，否则在白卡上会显得比金/红小一圈）
-        drawImage(seal, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.55f else 0.62f, colorFilter = filter)
+        drawImage(baseImage, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.55f else 0.62f, colorFilter = unlitFilter)
 
         // 进行中的阵即使只点亮了一部分，也给一层很淡的辉光，撑住存在感
         if (glow && !ghost && p < 0.999f) {
@@ -94,11 +124,32 @@ fun SigilProgress(
 
         if (p > 0.001f) {
             if (p < 0.999f) {
-                // 从正上方顺时针扫过，已扫到的尖角保持原色
+                // 从 135° 起顺时针点亮，但只点亮外圈和圈外的尖刺：
+                // 内圈与五角星始终保持同一种暗色，不会和叠在上面的半透明图标调出杂色
                 val rect = Rect(left, top, left + side, top + side)
-                val path = Path().apply { addArc(rect, startAngle, 360f * p) }
-                clipPath(path) {
-                    drawImage(seal, dstOffset = offset, dstSize = dst, colorFilter = filter)
+                val cx = rect.center.x
+                val cy = rect.center.y
+                val outer = rect.width / 2f
+                val inner = outer * BandInnerRatio
+                // 外圈扇形减去内圈，得到的才是真正的环带
+                val sector = Path().apply {
+                    moveTo(cx, cy)
+                    arcTo(rect, startAngle, 360f * p, forceMoveTo = false)
+                    close()
+                }
+                val hole = Path().apply {
+                    addOval(Rect(cx - inner, cy - inner, cx + inner, cy + inner))
+                }
+                val band = Path()
+                band.op(sector, hole, PathOperation.Difference)
+                clipPath(band) {
+                    // 用阵色直接给这块环带上色：原图的尖刺偏白，在白卡上会"点亮即消失"
+                    drawImage(
+                        baseImage,
+                        dstOffset = offset,
+                        dstSize = dst,
+                        colorFilter = ColorFilter.tint(tone.displayColor(ghost), BlendMode.SrcIn)
+                    )
                 }
             } else {
                 // 全部点亮：用专门的金色/红色原图
@@ -112,13 +163,7 @@ fun SigilProgress(
                         radius = side * 0.72f
                     )
                 }
-                val lit = when (tone) {
-                    SigilTone.GOLD -> gold
-                    SigilTone.RED -> red
-                    SigilTone.EMBER -> red
-                    SigilTone.ASH -> seal
-                    SigilTone.SEAL -> seal
-                }
+                val lit = baseImage
                 drawImage(lit, dstOffset = offset, dstSize = dst, alpha = if (ghost) 0.62f else 1f, colorFilter = filter)
             }
         }

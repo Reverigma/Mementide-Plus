@@ -81,6 +81,8 @@ import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.service.ContractEngine
 import com.reverigma.mementideplus.ui.components.HabitIcon
 import com.reverigma.mementideplus.ui.components.SigilProgress
+import com.reverigma.mementideplus.ui.components.displayColor
+import com.reverigma.mementideplus.ui.components.SigilProgress
 import com.reverigma.mementideplus.ui.components.SigilTone
 import com.reverigma.mementideplus.util.DateUtils
 import kotlinx.coroutines.flow.filterNotNull
@@ -108,7 +110,7 @@ private val PaperShape = RoundedCornerShape(28.dp)
  * 卡片头像上的魔法阵会同一时刻起飞，旋转一圈、逐段点亮，最终落进抬头里 —— 是同一枚阵。
  *
  * @param originCard 卡片在窗口中的矩形（根坐标），用于从卡片原位展开
- * @param originSigil 卡片头像魔法阵的矩形，用于阵法的起飞点
+ * @param originCard 卡片矩形，契约书从它展开
  */
 @Composable
 fun ContractPaperSheet(
@@ -121,7 +123,6 @@ fun ContractPaperSheet(
     goldAvailable: Int,
     sigilValue: Float,
     originCard: Rect?,
-    originSigil: Rect?,
     onDismiss: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onCancel: () -> Unit,
@@ -190,26 +191,11 @@ fun ContractPaperSheet(
     val pv = anim.value
     // 卡片矩形 / 阵法矩形换算到覆盖层局部坐标
     val cardRect = originCard?.translate(-overlayOrigin.x, -overlayOrigin.y)
-    val startSigil = originSigil?.translate(-overlayOrigin.x, -overlayOrigin.y)
     val paper = paperRect
-    val startSize = with(density) { 56.dp.toPx() }
-    val endSize = with(density) { BackdropSize.toPx() }
 
-    // 片段进度：纸面 0–1，阵法飞行 0.08–0.48，文字 0.40–0.70
-    val flightT = ((pv - 0.08f) / 0.40f).coerceIn(0f, 1f)
-    val flightEase = flightT * flightT * (3f - 2f * flightT)
+    // 文字随纸面展开淡入；巨阵由纸面自己渐渐显形，卡片始终不动
     val contentAlpha = ((pv - 0.40f) / 0.30f).coerceIn(0f, 1f)
-    val takeOver = ((flightT - 0.82f) / 0.18f).coerceIn(0f, 1f)
-
-    // 起飞点：卡片头像上的阵；落点：纸背巨阵的最终位置——同一枚阵飞进去长成背景
-    val flightStart = startSigil ?: cardRect?.let {
-        val half = startSize / 2f
-        Rect(it.center.x - half, it.center.y - half, it.center.x + half, it.center.y + half)
-    }
-    val flightEnd = paper?.let {
-        val half = endSize / 2f
-        Rect(it.center.x - half, it.center.y - half, it.center.x + half, it.center.y + half)
-    }
+    val backdropFade = (pv / 0.45f).coerceIn(0f, 1f)
 
     Box(
         modifier = Modifier
@@ -247,8 +233,9 @@ fun ContractPaperSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .graphicsLayer {
-                                // 还没量到最终矩形时不画，避免第一帧闪一张全尺寸纸
-                                alpha = if (paper == null) 0f else 1f
+                                // 还没量到最终矩形时不画，避免第一帧闪一张全尺寸纸；
+                                // 收尾阶段随 pv 淡出，不能留一块不透明的黑纸盖住卡片
+                                alpha = if (paper == null) 0f else (pv / 0.18f).coerceIn(0f, 1f)
                                 if (paper != null && cardRect != null) {
                                     val sx = (cardRect.width / paper.width).coerceIn(0.05f, 1f)
                                     val sy = (cardRect.height / paper.height).coerceIn(0.03f, 1f)
@@ -293,7 +280,9 @@ fun ContractPaperSheet(
                                     .align(Alignment.Center)
                                 .size(BackdropSize)
                                     .graphicsLayer {
-                                        alpha = backdropAlpha * takeOver
+                                        alpha = backdropAlpha * backdropFade
+                                        scaleX = 0.92f + 0.08f * backdropFade
+                                        scaleY = 0.92f + 0.08f * backdropFade
                                         rotationZ = ringAngle
                                     }
                             )
@@ -308,6 +297,20 @@ fun ContractPaperSheet(
                             ) {
                                 // 抬头只留文字，阵交给纸背那一枚
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = tint.copy(alpha = 0.32f),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            HabitIcon(
+                                                iconName = habit.iconName,
+                                                tint = tint,
+                                                iconSize = 22
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(14.dp))
                                     Column {
                                         Text("契约书", color = PaperMuted, fontSize = 12.sp, letterSpacing = 3.sp)
                                         Text(
@@ -496,63 +499,6 @@ fun ContractPaperSheet(
                                 )
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        // 飞行中的那枚阵：从卡片头像出发，旋转一圈、逐段点亮，落进抬头
-        if (flightStart != null && flightEnd != null && pv > 0.001f) {
-            val t = flightEase
-            val rect = Rect(
-                flightStart.left + (flightEnd.left - flightStart.left) * t,
-                flightStart.top + (flightEnd.top - flightStart.top) * t,
-                flightStart.right + (flightEnd.right - flightStart.right) * t,
-                flightStart.bottom + (flightEnd.bottom - flightStart.bottom) * t
-            )
-            val sidePx = rect.width
-            val sideDp = with(density) { sidePx.toDp() }
-            val flyAlpha = if (flightT <= 0.88f) 1f else (1f - takeOver)
-            val lit = sigilProgress * ((flightT - 0.12f) / 0.7f).coerceIn(0f, 1f)
-            val iconDp = (16f * (sideDp.value / 56f)).roundToInt().coerceAtLeast(10)
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
-                    .size(sideDp)
-                    .graphicsLayer { alpha = flyAlpha },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = 1.14f
-                            scaleY = 1.14f
-                        }
-                        .background(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    tone.color.copy(alpha = 0.30f),
-                                    tone.color.copy(alpha = 0f)
-                                )
-                            ),
-                            shape = CircleShape
-                        )
-                )
-                SigilProgress(
-                    progress = lit,
-                    tone = tone,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { rotationZ = 360f * t }
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = tint.copy(alpha = 0.32f),
-                    modifier = Modifier.size(sideDp * (30f / 56f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        HabitIcon(iconName = habit.iconName, tint = tint, iconSize = iconDp)
                     }
                 }
             }
