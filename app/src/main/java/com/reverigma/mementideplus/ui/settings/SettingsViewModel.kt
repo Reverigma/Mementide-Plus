@@ -46,6 +46,9 @@ class SettingsViewModel @Inject constructor(
     /** 高级模式：卡片上显示补录/编辑/删除等进阶操作。 */
     val advancedMode: StateFlow<Boolean> = appSettings.advancedMode
 
+    /** 今日页功能引导是否已看过。 */
+    val guideSeen: StateFlow<Boolean> = appSettings.guideSeen
+
     /** 统计页：月度日历显示开关。 */
     val statsMonthCalendar: StateFlow<Boolean> = appSettings.statsMonthCalendar
 
@@ -88,6 +91,10 @@ class SettingsViewModel @Inject constructor(
     fun setReminderEnabled(enabled: Boolean) = appSettings.setReminderEnabled(enabled)
     fun setReminderTime(time: String) = appSettings.setReminderTime(time)
     fun setAdvancedMode(enabled: Boolean) = appSettings.setAdvancedMode(enabled)
+
+    fun resetGuide() = appSettings.resetGuide()
+
+    fun markGuideSeen() = appSettings.markGuideSeen()
     fun setStatsMonthCalendar(enabled: Boolean) = appSettings.setStatsMonthCalendar(enabled)
     fun setStatsHeatmap(enabled: Boolean) = appSettings.setStatsHeatmap(enabled)
     fun setStatsViewOrder(order: String) = appSettings.setStatsViewOrder(order)

@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
@@ -36,6 +40,8 @@ import com.reverigma.mementideplus.ui.anniversary.AnniversaryScreen
 import com.reverigma.mementideplus.ui.anniversary.AnniversaryViewModel
 import com.reverigma.mementideplus.ui.components.AppBackground
 import com.reverigma.mementideplus.ui.components.AppFab
+import com.reverigma.mementideplus.ui.components.GuideStep
+import com.reverigma.mementideplus.ui.components.HomeGuideOverlay
 import com.reverigma.mementideplus.ui.components.JournalDock
 import com.reverigma.mementideplus.ui.contract.ContractScreen
 import com.reverigma.mementideplus.ui.contract.ContractViewModel
@@ -79,6 +85,14 @@ class MainActivity : ComponentActivity() {
                 // 契约纸是卡片原位上浮的整屏层，展开时收起 Dock/FAB，避免浮在纸上来
                 var contractPaperOpen by remember { mutableStateOf(false) }
 
+                // 功能引导：首次进入今日页展示一次，设置页可重看
+                val guideSeen by settingsVm.guideSeen.collectAsState()
+                var guideIndex by remember { mutableStateOf(0) }
+                var guideCardRect by remember { mutableStateOf<Rect?>(null) }
+                var guideDockRect by remember { mutableStateOf<Rect?>(null) }
+                var guideFabRect by remember { mutableStateOf<Rect?>(null) }
+                LaunchedEffect(guideSeen) { if (!guideSeen) guideIndex = 0 }
+
                 val lockEnabled by settingsVm.appLockEnabled.collectAsState()
                 val hasPin by settingsVm.hasPin.collectAsState()
                 val needsLock by settingsVm.needsLock.collectAsState()
@@ -108,6 +122,7 @@ class MainActivity : ComponentActivity() {
                         "settings" -> 3
                         else -> 0
                     }
+                    val guideActive = !guideSeen && selected == 0 && !isFlowRoute && !contractPaperOpen
 
                     NavHost(
                         navController = navController,
@@ -125,7 +140,9 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate("contract?habitId=$id&name=$encoded")
                                 },
                                 onSubmitEvidence = { cid -> navController.navigate("evidence/$cid") },
-                                onContractPaperChange = { contractPaperOpen = it }
+                                onContractPaperChange = { contractPaperOpen = it },
+                                guideActive = guideActive,
+                                onGuideCardBounds = { guideCardRect = it }
                             )
                         }
                         composable("anniversary") {
@@ -182,26 +199,67 @@ class MainActivity : ComponentActivity() {
                                     .align(Alignment.BottomEnd)
                                     .navigationBarsPadding()
                                     .padding(end = 20.dp, bottom = 104.dp)
+                                    // 放在 padding 之后，只量按钮本体，别把外边距一起挖开
+                                    .onGloballyPositioned { guideFabRect = it.boundsInRoot() }
                             )
                         }
-                        if (!isFlowRoute && !contractPaperOpen) JournalDock(
-                            selected = selected,
-                            onSelect = { index ->
-                                val route = when (index) {
-                                    1 -> "anniversary"
-                                    2 -> "stats"
-                                    3 -> "settings"
-                                    else -> "today"
-                                }
-                                navController.navigate(route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
+                        if (!isFlowRoute && !contractPaperOpen) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .onGloballyPositioned { guideDockRect = it.boundsInRoot() }
+                            ) {
+                                JournalDock(
+                                    selected = selected,
+                                    onSelect = { index ->
+                                        val route = when (index) {
+                                            1 -> "anniversary"
+                                            2 -> "stats"
+                                            3 -> "settings"
+                                            else -> "today"
+                                        }
+                                        navController.navigate(route) {
+                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                )
+                            }
+                        }
                         // 今日页 FAB 直接新建习惯；契约通过习惯菜单「升级为契约」创建
+
+                        // 功能引导：等目标控件测量完成再出现，避免气泡先居中再跳位
+                        if (guideActive && guideDockRect != null &&
+                            (guideCardRect != null || guideFabRect != null)
+                        ) {
+                            val hasCard = guideCardRect != null
+                            val steps = if (hasCard) listOf(
+                                GuideStep("轻点卡片", "点一下就算今天完成，再点一次可以撤销。"),
+                                GuideStep("长按卡片", "长按可以把习惯升级为契约：先押一笔钱，做到期才退。"),
+                                GuideStep("四个入口", "今日、纪念日、统计、设置，都在底部这一条。")
+                            ) else listOf(
+                                GuideStep("先建一个习惯", "点右下角的加号，写下你想坚持的事。"),
+                                GuideStep("四个入口", "今日、纪念日、统计、设置，都在底部这一条。")
+                            )
+                            val idx = guideIndex.coerceIn(0, steps.lastIndex)
+                            val target = when {
+                                !hasCard && idx == 0 -> guideFabRect
+                                hasCard && idx <= 1 -> guideCardRect
+                                else -> guideDockRect
+                            }
+                            HomeGuideOverlay(
+                                step = steps[idx],
+                                stepIndex = idx,
+                                stepCount = steps.size,
+                                target = target,
+                                onNext = {
+                                    if (idx < steps.lastIndex) guideIndex = idx + 1
+                                    else settingsVm.markGuideSeen()
+                                },
+                                onSkip = { settingsVm.markGuideSeen() }
+                            )
+                        }
                     }
                 }
 

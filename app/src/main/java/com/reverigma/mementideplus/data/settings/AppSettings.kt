@@ -71,6 +71,10 @@ class AppSettings @Inject constructor(
     private val _appBackgroundImage = MutableStateFlow(prefs.getString(KEY_APP_BACKGROUND, "") ?: "")
     val appBackgroundImage: StateFlow<String> = _appBackgroundImage.asStateFlow()
 
+    /** 今日页功能引导是否已看过；默认 false，首次进入时展示一次。 */
+    private val _guideSeen = MutableStateFlow(prefs.getBoolean(KEY_GUIDE_SEEN, false))
+    val guideSeen: StateFlow<Boolean> = _guideSeen.asStateFlow()
+
     init {
         // 迁移旧版 PIN 存储（v0.5.39 及更早存在主设置文件）到独立 pin prefs，
         // 以便系统备份可以单独排除 PIN 哈希，不影响其余设置。
@@ -126,6 +130,17 @@ class AppSettings @Inject constructor(
     fun setAppBackgroundImage(path: String) {
         prefs.edit { putString(KEY_APP_BACKGROUND, path) }
         _appBackgroundImage.value = path
+    }
+
+    fun markGuideSeen() {
+        prefs.edit { putBoolean(KEY_GUIDE_SEEN, true) }
+        _guideSeen.value = true
+    }
+
+    /** 设置页「重看」：清掉标记，回到今日页时会再次展示。 */
+    fun resetGuide() {
+        prefs.edit { putBoolean(KEY_GUIDE_SEEN, false) }
+        _guideSeen.value = false
     }
 
     fun setReminderEnabled(enabled: Boolean) {
@@ -193,5 +208,6 @@ class AppSettings @Inject constructor(
         private const val KEY_POSTER_TAP = "poster_tap"
         private const val KEY_UPDATE_SOURCE = "update_source"
         private const val KEY_APP_BACKGROUND = "app_background"
+        private const val KEY_GUIDE_SEEN = "guide_seen"
     }
 }

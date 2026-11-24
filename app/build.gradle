@@ -13,8 +13,8 @@ android {
         applicationId 'com.reverigma.mementideplus'
         minSdk 26
         targetSdk 34
-        versionCode 66
-        versionName '0.5.60'
+        versionCode 68
+        versionName '0.5.61'
     }
 
     signingConfigs {

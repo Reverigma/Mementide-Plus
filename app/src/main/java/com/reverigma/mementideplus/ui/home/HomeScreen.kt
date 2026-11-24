@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -141,7 +140,10 @@ fun HomeScreen(
     onAddContract: () -> Unit = {},
     onStartContractForHabit: (habitId: String, name: String) -> Unit = { _, _ -> },
     onSubmitEvidence: (contractId: String) -> Unit = {},
-    onContractPaperChange: (Boolean) -> Unit = {}
+    onContractPaperChange: (Boolean) -> Unit = {},
+    /** 功能引导进行中：第一张卡片把位置报给外层，用于挖空高亮。 */
+    guideActive: Boolean = false,
+    onGuideCardBounds: (Rect?) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val advancedMode by viewModel.advancedMode.collectAsState()
@@ -165,6 +167,11 @@ fun HomeScreen(
 
     // 回前台/跨天时按最新日期刷新（今天/周一起点变化）
     OnResumeRefresh(onResume = viewModel::refresh)
+
+    // 引导进行中且没有卡片：告诉外层没有可高亮的卡片（改指 FAB）
+    LaunchedEffect(guideActive, state.items.isEmpty()) {
+        if (guideActive && state.items.isEmpty()) onGuideCardBounds(null)
+    }
 
     // 取消/放弃契约成功后的嘲讽，一次性 Toast
     val taunt by viewModel.taunt.collectAsState()
@@ -205,9 +212,12 @@ fun HomeScreen(
             if (state.items.isEmpty()) {
                 item { EmptyHabits(onAdd = onAddHabit) }
             } else {
-                items(state.items, key = { it.habit.id }) { item ->
+                itemsIndexed(state.items, key = { _, it -> it.habit.id }) { index, item ->
                     HabitCard(
                         item = item,
+                        modifier = if (guideActive && index == 0) {
+                            Modifier.onGloballyPositioned { onGuideCardBounds(it.boundsInRoot()) }
+                        } else Modifier,
                         showAdvanced = advancedMode,
                         posterEnabled = posterTap,
                         contractReady = viewModel.contractBlockReason(item) == null,
@@ -503,6 +513,7 @@ private fun EmptyHabits(onAdd: () -> Unit) {
 @Composable
 private fun HabitCard(
     item: HabitItem,
+    modifier: Modifier = Modifier,
     showAdvanced: Boolean,
     posterEnabled: Boolean,
     /** 最近 7 天是否已达到立契门槛：长按外缘用淡金提示「够格立契」 */
@@ -619,7 +630,7 @@ private fun HabitCard(
         lastDone = item.doneToday
     }
     AppCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { cardRect = it.boundsInRoot() }
             .graphicsLayer {
