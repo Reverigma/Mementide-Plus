@@ -236,7 +236,6 @@ fun HomeScreen(
                             editTargetLocked = item.activeContract != null
                         },
                         onDelete = { habitToDelete = item.habit },
-                        onActivateContract = { viewModel.activateContract(item.activeContract?.id.orEmpty()) },
                         onCancelContract = { surrenderFor = item },
                         onSubmitEvidence = { item.activeContract?.let { onSubmitEvidence(it.id) } },
                         onStartContractForHabit = {
@@ -523,7 +522,6 @@ private fun HabitCard(
     onBackfill: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onActivateContract: () -> Unit,
     onCancelContract: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onStartContractForHabit: () -> Unit,
@@ -882,11 +880,11 @@ private fun HabitCard(
                     }
                 }
             }
-            // 等待二次确认时才放按钮；其余状态右侧不再有任何勾选/对勾标记
+            // 待确认时不直接生效，先翻出契约纸，去阵心上完成立契仪式
             if (activeContract?.status == CONTRACT_PENDING_CONFIRM) {
                 ActionButton(
-                    onClick = onActivateContract,
-                    text = "确认开始契约",
+                    onClick = { onOpenContract(cardRect) },
+                    text = "立契",
                     icon = null
                 )
             }

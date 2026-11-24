@@ -1,6 +1,10 @@
 package com.reverigma.mementideplus.ui.contract
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +21,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.reverigma.mementideplus.data.model.CONTRACT_ACTIVE
 import com.reverigma.mementideplus.data.model.CONTRACT_CANCELLED
@@ -27,6 +36,7 @@ import com.reverigma.mementideplus.data.model.CONTRACT_PENDING_CONFIRM
 import com.reverigma.mementideplus.data.model.CONTRACT_SUCCESS
 import com.reverigma.mementideplus.ui.components.ActionButton
 import com.reverigma.mementideplus.ui.components.AppCard
+import com.reverigma.mementideplus.ui.components.SealRitual
 
 /** 我的契约：列表 + 状态 + 操作（二次确认/取消/提交证据/查看证书） */
 @Composable
@@ -37,32 +47,75 @@ fun ContractListScreen(
 ) {
     val rows by viewModel.contracts.collectAsState()
     val cert by viewModel.certificate.collectAsState()
+    // 待确认的契约不在列表里直接生效，先进入立契仪式
+    var sealing by remember { mutableStateOf<ContractListViewModel.ContractRow?>(null) }
 
-    Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(20.dp)) {
-            Text("我的契约", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text("我的契约", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+            }
+            if (rows.isEmpty()) {
+                Text(
+                    "还没有契约。回首页点「发起强制自律契约」创建。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(20.dp)
+                )
+            } else {
+                LazyColumn(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(rows, key = { it.contract.id }) { row ->
+                        ContractRowCard(
+                            row = row,
+                            onConfirm = { sealing = row },
+                            onCancel = { viewModel.cancelContract(row.contract.id) },
+                            onSurrender = { viewModel.surrenderContract(row.contract.id) },
+                            onSubmitEvidence = { onSubmitEvidence(row.contract.id) },
+                            onShowCertificate = { viewModel.showCertificate(row.certificate) }
+                        )
+                    }
+                }
+            }
         }
-        if (rows.isEmpty()) {
-            Text(
-                "还没有契约。回首页点「发起强制自律契约」创建。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp)
-            )
-        } else {
-            LazyColumn(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+
+        sealing?.let { row ->
+            val c = row.contract
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF20A0E13))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { },
+                contentAlignment = Alignment.Center
             ) {
-                items(rows, key = { it.contract.id }) { row ->
-                    ContractRowCard(
-                        row = row,
-                        onConfirm = { viewModel.confirmActivate(row.contract.id) },
-                        onCancel = { viewModel.cancelContract(row.contract.id) },
-                        onSurrender = { viewModel.surrenderContract(row.contract.id) },
-                        onSubmitEvidence = { onSubmitEvidence(row.contract.id) },
-                        onShowCertificate = { viewModel.showCertificate(row.certificate) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        c.name.ifBlank { "未命名契约" },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color(0xFFEDF3F9)
                     )
+                    Text(
+                        "押金 ${c.depositAmount} 元 · 每周 ≥${c.minWeeklySubmits} 次",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF9FB0BF),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    SealRitual(
+                        onSealed = {
+                            sealing = null
+                            viewModel.confirmActivate(c.id)
+                        }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = { sealing = null }) {
+                        Text("再想想", color = Color(0xFF9FB0BF))
+                    }
                 }
             }
         }

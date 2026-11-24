@@ -8,14 +8,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -64,12 +61,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -86,6 +80,7 @@ import com.reverigma.mementideplus.data.model.Contract
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.service.ContractEngine
 import com.reverigma.mementideplus.ui.components.HabitIcon
+import com.reverigma.mementideplus.ui.components.SealRitual
 import com.reverigma.mementideplus.ui.components.SigilProgress
 import com.reverigma.mementideplus.ui.components.displayColor
 import com.reverigma.mementideplus.ui.components.SigilProgress
@@ -96,7 +91,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val PaperBg = Color(0xFF1B2026)
 private val PaperInk = Color(0xFFEDF3F9)
@@ -160,6 +157,22 @@ fun ContractPaperSheet(
     val tint = Color(habit.colorInt)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    // 砸印时纸面震动的余波
+    val shake = remember { Animatable(0f) }
+    val paperScroll = rememberScrollState()
+    // 待确认时纸面展开后自动落到阵心，不用自己滑到底找按钮
+    LaunchedEffect(contract.status) {
+        if (contract.status == CONTRACT_PENDING_CONFIRM) {
+            delay(760)
+            paperScroll.animateScrollTo(paperScroll.maxValue)
+        }
+    }
+    fun triggerShake() {
+        scope.launch {
+            shake.snapTo(0f)
+            shake.animateTo(1f, tween(460, easing = LinearEasing))
+        }
+    }
     // 抹疤是消耗品：纸面内先本地扣减，数据库更新后卡片与下次开纸自然同步
     var localScars by remember(scars) { mutableStateOf(scars) }
     var localGold by remember(goldAvailable) { mutableStateOf(goldAvailable) }
@@ -252,6 +265,11 @@ fun ContractPaperSheet(
                                     translationX = (cardRect.center.x - paper.center.x) * (1f - pv)
                                     translationY = (cardRect.center.y - paper.center.y) * (1f - pv)
                                 }
+                                // 砸印余震：振幅随 shake 衰减，纸面像被按了一下
+                                if (shake.value > 0f) {
+                                    translationX += sin(shake.value * 31f) * 5.dp.toPx() * (1f - shake.value)
+                                    translationY += cos(shake.value * 23f) * 3.dp.toPx() * (1f - shake.value)
+                                }
                                 rotationZ = -2.2f * (1f - pv)
                             }
                     ) {
@@ -296,7 +314,7 @@ fun ContractPaperSheet(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(paperScroll)
                                     .graphicsLayer { alpha = contentAlpha }
                                     .padding(horizontal = PaperPadH)
                                     .padding(top = PaperPadTop, bottom = 20.dp)
@@ -473,8 +491,12 @@ fun ContractPaperSheet(
 
                                 // 处置方式
                                 if (contract.status == CONTRACT_PENDING_CONFIRM) {
-                                    HoldToSealButton { close(onConfirm) }
-                                    Spacer(Modifier.height(10.dp))
+                                    SealRitual(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onStrike = { triggerShake() },
+                                        onSealed = { close(onConfirm) }
+                                    )
+                                    Spacer(Modifier.height(12.dp))
                                 }
                                 if (contract.status == CONTRACT_ACTIVE) {
                                     PaperButton(text = "打卡附图片 / 备注", primary = true) {
@@ -495,7 +517,7 @@ fun ContractPaperSheet(
                                 Text(
                                     when (contract.status) {
                                         CONTRACT_PENDING_CONFIRM ->
-                                            "最后 24 小时已可确认。确认后冻结押金；逾期未确认将自动解封并退回押金。"
+                                            "按住阵心三秒完成立契，确认后冻结押金；逾期未确认将自动解封并退回押金。"
                                         CONTRACT_ACTIVE ->
                                             "认输 = 结束契约，押金将全额捐出。长按卡片随时翻出这页。"
                                         else ->
@@ -592,161 +614,5 @@ private fun PaperButton(
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold
         )
-    }
-}
-
-/**
- * 按住立契：不点按，按住 3 秒才算数。
- * 金色从左向右灌满按钮，每四分之一圈震一下；灌满后阵印砸下、闪过一道光，才真正激活契约。
- * 中途松手即作废并回弹——不可逆的事，不该被一次误触完成。
- */
-@Composable
-private fun HoldToSealButton(
-    holdMillis: Int = 3000,
-    onClick: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val progress = remember { Animatable(0f) }
-    val stamp = remember { Animatable(0f) }
-    var holding by remember { mutableStateOf(false) }
-    var sealed by remember { mutableStateOf(false) }
-    val sigil = painterResource(R.drawable.contract_sigil_gold)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color(0xFF1F272E))
-            .border(
-                width = 1.dp,
-                color = Accent.copy(
-                    alpha = if (sealed) 0.9f else if (holding) 0.55f else 0.22f
-                ),
-                shape = RoundedCornerShape(26.dp)
-            )
-            .pointerInput(Unit) {
-                if (sealed) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        progress.snapTo(0f)
-                        holding = true
-                        val ticks = 4
-                        val stepMs = holdMillis / ticks
-                        // 进度条只负责画；三秒的节拍用触感提示，不看屏幕也知道还剩多久
-                        val job = scope.launch {
-                            repeat(ticks) { i ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                progress.animateTo(
-                                    targetValue = (i + 1) / ticks.toFloat(),
-                                    animationSpec = tween(stepMs, easing = LinearEasing)
-                                )
-                            }
-                            sealed = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            stamp.animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(dampingRatio = 0.45f, stiffness = 800f)
-                            )
-                            delay(120)
-                            onClick()
-                        }
-                        tryAwaitRelease()
-                        if (!sealed) {
-                            holding = false
-                            job.cancel()
-                            progress.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(200, easing = FastOutLinearInEasing)
-                            )
-                        }
-                    }
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val p = progress.value.coerceIn(0f, 1f)
-            if (sealed) {
-                drawRect(brush = Brush.horizontalGradient(listOf(Warn, Color(0xFFF4DFAF), Warn)))
-                // 盖印瞬间扫过一道斜光
-                val sweep = size.width * (1.8f * stamp.value - 0.9f)
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        0.35f to Color.White.copy(alpha = 0.30f),
-                        0.5f to Color.White.copy(alpha = 0.45f),
-                        0.65f to Color.White.copy(alpha = 0.30f),
-                        1f to Color.Transparent,
-                        startX = sweep - size.width * 0.3f,
-                        endX = sweep + size.width * 0.3f
-                    )
-                )
-            } else if (p > 0f) {
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(Accent.copy(alpha = 0.30f), Accent.copy(alpha = 0.58f)),
-                        endX = size.width * p
-                    ),
-                    size = Size(size.width * p, size.height)
-                )
-                // 推进前沿的一道亮线
-                if (p < 0.995f) {
-                    drawRect(
-                        color = Color(0xFFBFE9FF).copy(alpha = 0.9f),
-                        topLeft = Offset(size.width * p - 1.5.dp.toPx(), 0f),
-                        size = Size(3.dp.toPx(), size.height)
-                    )
-                }
-            }
-        }
-
-        if (sealed) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = sigil,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .graphicsLayer {
-                            scaleX = 1f + 0.5f * (1f - stamp.value)
-                            scaleY = 1f + 0.5f * (1f - stamp.value)
-                            alpha = stamp.value
-                        }
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "契 成",
-                    color = Color(0xFF3A2A08),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = 1f + 0.18f * (1f - stamp.value)
-                        scaleY = 1f + 0.18f * (1f - stamp.value)
-                        alpha = stamp.value
-                    }
-                )
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = sigil,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { alpha = 0.35f + 0.65f * progress.value }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (holding) "继续按住 · 松手作废" else "按住不放 · 立契",
-                    color = PaperInk,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
-                )
-            }
-        }
     }
 }
