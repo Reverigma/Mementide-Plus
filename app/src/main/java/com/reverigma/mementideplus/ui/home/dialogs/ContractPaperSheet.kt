@@ -8,12 +8,14 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -61,10 +64,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -80,12 +88,11 @@ import com.reverigma.mementideplus.data.model.Contract
 import com.reverigma.mementideplus.data.model.Habit
 import com.reverigma.mementideplus.data.service.ContractEngine
 import com.reverigma.mementideplus.ui.components.HabitIcon
-import com.reverigma.mementideplus.ui.components.SealRitual
-import com.reverigma.mementideplus.ui.components.SigilProgress
 import com.reverigma.mementideplus.ui.components.displayColor
 import com.reverigma.mementideplus.ui.components.SigilProgress
 import com.reverigma.mementideplus.ui.components.SigilTone
 import com.reverigma.mementideplus.util.DateUtils
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -157,16 +164,45 @@ fun ContractPaperSheet(
     val tint = Color(habit.colorInt)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     // 砸印时纸面震动的余波
     val shake = remember { Animatable(0f) }
     val paperScroll = rememberScrollState()
-    // 待确认时纸面展开后自动落到阵心，不用自己滑到底找按钮
-    LaunchedEffect(contract.status) {
-        if (contract.status == CONTRACT_PENDING_CONFIRM) {
-            delay(760)
-            paperScroll.animateScrollTo(paperScroll.maxValue)
+
+    // 待确认的契约纸先是一张空纸：只有那枚会发光的阵，按满三秒，契文才浮现
+    val isPending = contract.status == CONTRACT_PENDING_CONFIRM
+    val hold = remember { Animatable(0f) }
+    val stamp = remember { Animatable(0f) }
+    var holding by remember { mutableStateOf(false) }
+    var sealed by remember(contract.id) { mutableStateOf(false) }
+    var revealed by remember(contract.id) { mutableStateOf(!isPending) }
+    val reveal = remember { Animatable(if (revealed) 1f else 0f) }
+    LaunchedEffect(revealed) {
+        if (revealed) {
+            reveal.animateTo(
+                1f,
+                tween(700, delayMillis = 80, easing = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f))
+            )
         }
     }
+    // 阵色一次定死：立契后状态翻成“进行中”，阵不能跟着换颜色
+    val sigilTint = remember(contract.id) {
+        when {
+            ghost || tone == SigilTone.ASH -> Color(0xFF8A8F98)
+            tone == SigilTone.GOLD -> Color(0xFFFFAA1E)
+            tone == SigilTone.RED -> SigilTone.RED.color
+            tone == SigilTone.EMBER -> SigilTone.EMBER.color
+            else -> SigilTone.SEAL.color
+        }
+    }
+    val sigilBaseAlpha = remember(contract.id) {
+        when (tone) {
+            SigilTone.GOLD, SigilTone.RED, SigilTone.EMBER -> 0.22f
+            else -> 0.13f
+        }
+    }
+    val pendingAlive = isPending && !revealed
+
     fun triggerShake() {
         scope.launch {
             shake.snapTo(0f)
@@ -282,20 +318,31 @@ fun ContractPaperSheet(
                                 .border(1.dp, tone.color.copy(alpha = 0.26f), PaperShape)
                         ) {
                             // 整纸巨阵：压印的浮雕慢慢转，颜色直接取阵色（金纸就是金阵，灰阵就是灰阵）
-                            val backdropColor = when {
-                                ghost || tone == SigilTone.ASH -> Color(0xFF8A8F98)
-                                tone == SigilTone.GOLD -> Color(0xFFFFAA1E)
-                                tone == SigilTone.RED -> SigilTone.RED.color
-                                tone == SigilTone.EMBER -> SigilTone.EMBER.color
-                                else -> SigilTone.SEAL.color
+                            val backdropFilter = remember(sigilTint) {
+                                ColorFilter.tint(sigilTint, BlendMode.SrcIn)
                             }
-                            val backdropAlpha = when (tone) {
-                                // 暖色在深色纸上对比低，要给得比蓝/灰更足才看得见颜色
-                                SigilTone.GOLD, SigilTone.RED, SigilTone.EMBER -> 0.22f
-                                else -> 0.13f
-                            }
-                            val backdropFilter = remember(backdropColor) {
-                                ColorFilter.tint(backdropColor, BlendMode.SrcIn)
+                            // 空纸阶段：阵自己会发光，越按住越亮
+                            if (pendingAlive) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(BackdropSize * 1.5f)
+                                        .graphicsLayer { alpha = backdropFade }
+                                ) {
+                                    // 用转动角做呼吸，慢到像火在烧
+                                    val breathe = 0.5f + 0.5f * sin(ringAngle / 57.29578f * 3f)
+                                    val intensity =
+                                        (0.14f + 0.08f * breathe + 0.45f * hold.value).coerceIn(0f, 1f)
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                sigilTint.copy(alpha = intensity),
+                                                Color.Transparent
+                                            )
+                                        ),
+                                        radius = size.minDimension * 0.5f
+                                    )
+                                }
                             }
                             Image(
                                 painter = painterResource(R.drawable.contract_sigil_deep),
@@ -303,19 +350,66 @@ fun ContractPaperSheet(
                                 colorFilter = backdropFilter,
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                .size(BackdropSize)
+                                    .size(BackdropSize)
                                     .graphicsLayer {
-                                        alpha = backdropAlpha * backdropFade
-                                        scaleX = 0.92f + 0.08f * backdropFade
-                                        scaleY = 0.92f + 0.08f * backdropFade
-                                        rotationZ = ringAngle
+                                        val boost = if (pendingAlive) 1f + 1.5f * hold.value else 1f
+                                        alpha = (sigilBaseAlpha * backdropFade * boost).coerceIn(0f, 1f)
+                                        val grow = 0.92f + 0.08f * backdropFade
+                                        val press = if (pendingAlive) 0.97f + 0.08f * hold.value else 1f
+                                        scaleX = grow * press
+                                        scaleY = grow * press
+                                        rotationZ = ringAngle + if (pendingAlive) 28f * hold.value else 0f
                                     }
                             )
+                            // 按住时沿阵外缘走一圈的进度线
+                            if (pendingAlive) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(BackdropSize * 1.08f)
+                                        .graphicsLayer { alpha = backdropFade }
+                                ) {
+                                    val p = hold.value.coerceIn(0f, 1f)
+                                    if (p > 0f) {
+                                        drawArc(
+                                            color = sigilTint.copy(alpha = 0.9f),
+                                            startAngle = -90f,
+                                            sweepAngle = 360f * p,
+                                            useCenter = false,
+                                            topLeft = Offset(size.width * 0.03f, size.height * 0.03f),
+                                            size = Size(size.width * 0.94f, size.height * 0.94f),
+                                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
+                                }
+                            }
+                            // 砸印：金色冲击波从阵心推开
+                            if (sealed) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(BackdropSize * 1.3f)
+                                ) {
+                                    val fade = (1f - stamp.value).coerceIn(0f, 1f)
+                                    drawCircle(
+                                        color = sigilTint.copy(alpha = 0.5f * fade),
+                                        radius = size.minDimension * 0.38f * (1f + 0.55f * stamp.value)
+                                    )
+                                    drawCircle(
+                                        color = sigilTint.copy(alpha = 0.35f * fade),
+                                        radius = size.minDimension * 0.3f * (1f + 0.95f * stamp.value),
+                                        style = Stroke(1.5.dp.toPx())
+                                    )
+                                }
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .verticalScroll(paperScroll)
-                                    .graphicsLayer { alpha = contentAlpha }
+                                    .graphicsLayer {
+                                        alpha = contentAlpha * reveal.value
+                                        translationY = (1f - reveal.value) * 22.dp.toPx()
+                                    }
                                     .padding(horizontal = PaperPadH)
                                     .padding(top = PaperPadTop, bottom = 20.dp)
                                     .navigationBarsPadding()
@@ -490,14 +584,6 @@ fun ContractPaperSheet(
                                 Spacer(Modifier.height(22.dp))
 
                                 // 处置方式
-                                if (contract.status == CONTRACT_PENDING_CONFIRM) {
-                                    SealRitual(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onStrike = { triggerShake() },
-                                        onSealed = { close(onConfirm) }
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-                                }
                                 if (contract.status == CONTRACT_ACTIVE) {
                                     PaperButton(text = "打卡附图片 / 备注", primary = true) {
                                         close(onSubmitEvidence)
@@ -526,6 +612,77 @@ fun ContractPaperSheet(
                                     color = Color(0xFF6C7A88),
                                     fontSize = 11.sp
                                 )
+                            }
+
+                            // 空纸阶段唯一的可交互对象：那枚正在发光的阵本身
+                            if (pendingAlive) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(BackdropSize * 1.12f)
+                                        .pointerInput(Unit) {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    hold.snapTo(0f)
+                                                    holding = true
+                                                    val job = scope.launch {
+                                                        coroutineScope {
+                                                            // 四拍触感，闭着眼也数得到还剩多久
+                                                            launch {
+                                                                while (hold.value < 1f) {
+                                                                    delay(750)
+                                                                    if (hold.value < 1f) {
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    }
+                                                                }
+                                                            }
+                                                            hold.animateTo(1f, tween(3000, easing = LinearEasing))
+                                                        }
+                                                        sealed = true
+                                                        holding = false
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        triggerShake()
+                                                        launch {
+                                                            stamp.animateTo(
+                                                                1f,
+                                                                spring(dampingRatio = 0.42f, stiffness = 620f)
+                                                            )
+                                                        }
+                                                        // 印落下去，契文才开始一行行浮出来
+                                                        revealed = true
+                                                        onConfirm()
+                                                    }
+                                                    tryAwaitRelease()
+                                                    if (!sealed) {
+                                                        holding = false
+                                                        job.cancel()
+                                                        hold.animateTo(0f, tween(240, easing = LinearEasing))
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        .semantics { contentDescription = "契约阵，按住三秒立契" }
+                                )
+                            }
+
+                            if (pendingAlive) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .offset(y = BackdropSize * 0.5f + 36.dp)
+                                        .graphicsLayer { alpha = backdropFade },
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (holding) "按住不放 · 松手作废" else "按住阵心 · 立契",
+                                        color = if (holding) sigilTint else PaperInk,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("满三秒，契文才会浮现", color = PaperMuted, fontSize = 11.sp)
+                                }
                             }
                         }
                     }

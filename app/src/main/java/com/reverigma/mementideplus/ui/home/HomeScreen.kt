@@ -326,7 +326,7 @@ fun HomeScreen(
                     historyFor = item
                 },
                 onConfirm = {
-                    contractSheetFor = null
+                    // 不关纸：让印落下去之后，契文在眼前一行行浮出来
                     viewModel.activateContract(c.id)
                 },
                 onCleanse = { viewModel.cleanseScar(item) }
