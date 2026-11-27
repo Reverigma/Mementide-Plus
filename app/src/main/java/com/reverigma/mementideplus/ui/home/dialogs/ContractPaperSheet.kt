@@ -134,6 +134,7 @@ fun ContractPaperSheet(
     goldAvailable: Int,
     sigilValue: Float,
     originCard: Rect?,
+    contractMode: Boolean = true,
     onDismiss: () -> Unit,
     onSubmitEvidence: () -> Unit,
     onCancel: () -> Unit,
@@ -175,7 +176,7 @@ fun ContractPaperSheet(
     val stamp = remember { Animatable(0f) }
     var holding by remember { mutableStateOf(false) }
     var sealed by remember(contract.id) { mutableStateOf(false) }
-    var revealed by remember(contract.id) { mutableStateOf(!isPending) }
+    var revealed by remember(contract.id) { mutableStateOf(!isPending || !contractMode) }
     val reveal = remember { Animatable(if (revealed) 1f else 0f) }
     LaunchedEffect(revealed) {
         if (revealed) {
@@ -201,7 +202,7 @@ fun ContractPaperSheet(
             else -> 0.13f
         }
     }
-    val pendingAlive = isPending && !revealed
+    val pendingAlive = contractMode && isPending && !revealed
 
     fun triggerShake() {
         scope.launch {
@@ -344,23 +345,26 @@ fun ContractPaperSheet(
                                     )
                                 }
                             }
-                            Image(
-                                painter = painterResource(R.drawable.contract_sigil_deep),
-                                contentDescription = null,
-                                colorFilter = backdropFilter,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(BackdropSize)
-                                    .graphicsLayer {
-                                        val boost = if (pendingAlive) 1f + 1.5f * hold.value else 1f
-                                        alpha = (sigilBaseAlpha * backdropFade * boost).coerceIn(0f, 1f)
-                                        val grow = 0.92f + 0.08f * backdropFade
-                                        val press = if (pendingAlive) 0.97f + 0.08f * hold.value else 1f
-                                        scaleX = grow * press
-                                        scaleY = grow * press
-                                        rotationZ = ringAngle + if (pendingAlive) 28f * hold.value else 0f
-                                    }
-                            )
+                            // 契约模式关闭时不画纸背巨阵，纸就是一张普通的确认页
+                            if (contractMode) {
+                                Image(
+                                    painter = painterResource(R.drawable.contract_sigil_deep),
+                                    contentDescription = null,
+                                    colorFilter = backdropFilter,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(BackdropSize)
+                                        .graphicsLayer {
+                                            val boost = if (pendingAlive) 1f + 1.5f * hold.value else 1f
+                                            alpha = (sigilBaseAlpha * backdropFade * boost).coerceIn(0f, 1f)
+                                            val grow = 0.92f + 0.08f * backdropFade
+                                            val press = if (pendingAlive) 0.97f + 0.08f * hold.value else 1f
+                                            scaleX = grow * press
+                                            scaleY = grow * press
+                                            rotationZ = ringAngle + if (pendingAlive) 28f * hold.value else 0f
+                                        }
+                                )
+                            }
                             // 按住时沿阵外缘走一圈的进度线
                             if (pendingAlive) {
                                 Canvas(
@@ -472,7 +476,12 @@ fun ContractPaperSheet(
                                 Spacer(Modifier.height(14.dp))
 
                                 // 阵纹：伤痕就是阵上的真实裂纹，点一枚就焚一次黄金契约
-                                Text("阵纹", color = PaperMuted, fontSize = 12.sp, letterSpacing = 2.sp)
+                                Text(
+                                    if (contractMode) "阵纹" else "伤痕",
+                                    color = PaperMuted,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 2.sp
+                                )
                                 Spacer(Modifier.height(8.dp))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -583,6 +592,14 @@ fun ContractPaperSheet(
 
                                 Spacer(Modifier.height(22.dp))
 
+                                // 契约模式关闭时没有立契仪式，用普通按钮直接确认
+                                if (contract.status == CONTRACT_PENDING_CONFIRM && !contractMode) {
+                                    PaperButton(
+                                        text = "立契 · 冻结 ¥${contract.depositAmount}",
+                                        primary = true
+                                    ) { onConfirm() }
+                                    Spacer(Modifier.height(10.dp))
+                                }
                                 // 处置方式
                                 if (contract.status == CONTRACT_ACTIVE) {
                                     PaperButton(text = "打卡附图片 / 备注", primary = true) {
@@ -603,7 +620,10 @@ fun ContractPaperSheet(
                                 Text(
                                     when (contract.status) {
                                         CONTRACT_PENDING_CONFIRM ->
-                                            "按住阵心三秒完成立契，确认后冻结押金；逾期未确认将自动解封并退回押金。"
+                                            if (contractMode)
+                                                "按住阵心三秒完成立契，确认后冻结押金；逾期未确认将自动解封并退回押金。"
+                                            else
+                                                "确认后冻结押金；逾期未确认将自动解封并退回押金。"
                                         CONTRACT_ACTIVE ->
                                             "认输 = 结束契约，押金将全额捐出。长按卡片随时翻出这页。"
                                         else ->

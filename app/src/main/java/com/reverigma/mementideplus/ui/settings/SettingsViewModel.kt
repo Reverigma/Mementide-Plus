@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,6 +47,13 @@ class SettingsViewModel @Inject constructor(
     /** 高级模式：卡片上显示补录/编辑/删除等进阶操作。 */
     val advancedMode: StateFlow<Boolean> = appSettings.advancedMode
 
+    /** 契约模式：默认开。关掉只留打卡与记录，已有契约的入口保留。 */
+    val contractMode: StateFlow<Boolean> = appSettings.contractMode
+
+    /** 关闭契约模式前，若还有未结束的契约，需要先告知用户。 */
+    private val _contractModeWarning = MutableStateFlow(false)
+    val contractModeWarning: StateFlow<Boolean> = _contractModeWarning.asStateFlow()
+
     /** 今日页功能引导是否已看过。 */
     val guideSeen: StateFlow<Boolean> = appSettings.guideSeen
 
@@ -60,6 +68,11 @@ class SettingsViewModel @Inject constructor(
 
     /** 点击卡片 emoji 弹出海报预览。 */
     val posterTap: StateFlow<Boolean> = appSettings.posterTap
+
+    /** 卡片显示明细：每周目标、契约剩余天数等。 */
+    val cardDetail: StateFlow<Boolean> = appSettings.cardDetail
+
+    fun setCardDetail(enabled: Boolean) = appSettings.setCardDetail(enabled)
 
     /** 更新源："gitee"（默认，境内访问快）或 "github"。 */
     val updateSource: StateFlow<String> = appSettings.updateSource
@@ -91,6 +104,27 @@ class SettingsViewModel @Inject constructor(
     fun setReminderEnabled(enabled: Boolean) = appSettings.setReminderEnabled(enabled)
     fun setReminderTime(time: String) = appSettings.setReminderTime(time)
     fun setAdvancedMode(enabled: Boolean) = appSettings.setAdvancedMode(enabled)
+
+    /** 关闭契约模式：没有未结束契约就直接关；有就先弹提示，说清楚旧契约入口会保留。 */
+    fun requestContractMode(enabled: Boolean) {
+        if (enabled) {
+            appSettings.setContractMode(true)
+            return
+        }
+        viewModelScope.launch {
+            if (contractRepo.hasUnfinished()) _contractModeWarning.value = true
+            else appSettings.setContractMode(false)
+        }
+    }
+
+    fun confirmDisableContractMode() {
+        _contractModeWarning.value = false
+        appSettings.setContractMode(false)
+    }
+
+    fun dismissContractModeWarning() {
+        _contractModeWarning.value = false
+    }
 
     fun resetGuide() = appSettings.resetGuide()
 

@@ -1,0 +1,32 @@
+# Baseline Profile（人工初始基线）
+#
+# AGP 会把本文件与依赖自带的 baseline profile 合并后编译进 APK；
+# Android 12+ 安装时由 ART 直接使用，Android 8.0~11 通过 profileinstaller 落地。
+#
+# 覆盖范围：冷启动 → 主题/背景 → 今日页（列表、卡片、进度环）→ 常驻 Dock。
+# 后续可在真机/模拟器上用 Macrobenchmark（androidx.baselineprofile）生成完整基线，
+# 生成结果直接覆盖本文件即可，无需改动构建脚本。
+Lcom/reverigma/mementideplus/MementidePlusApp;
+Lcom/reverigma/mementideplus/MainActivity;
+Lcom/reverigma/mementideplus/ui/theme/ThemeKt;
+Lcom/reverigma/mementideplus/ui/components/AppBackgroundKt;
+Lcom/reverigma/mementideplus/ui/components/JournalDockKt;
+Lcom/reverigma/mementideplus/ui/components/AppCardKt;
+Lcom/reverigma/mementideplus/ui/components/HabitIconKt;
+Lcom/reverigma/mementideplus/ui/components/SigilProgressKt;
+Lcom/reverigma/mementideplus/ui/home/HomeScreenKt;
+Lcom/reverigma/mementideplus/ui/home/HomeViewModel;
+Lcom/reverigma/mementideplus/ui/home/components/HabitCardKt;
+Lcom/reverigma/mementideplus/ui/home/components/HabitCardAvatarKt;
+Lcom/reverigma/mementideplus/ui/home/components/HabitCardInfoKt;
+Lcom/reverigma/mementideplus/ui/home/components/HabitCardMotionKt;
+Lcom/reverigma/mementideplus/ui/home/components/HabitSigilKt;
+Lcom/reverigma/mementideplus/ui/home/components/HabitPosterPreviewKt;
+Lcom/reverigma/mementideplus/ui/home/components/HomeOverviewKt;
+Lcom/reverigma/mementideplus/data/db/AppDatabase;
+Lcom/reverigma/mementideplus/data/dao/HabitDao;
+Lcom/reverigma/mementideplus/data/dao/HabitRecordDao;
+Lcom/reverigma/mementideplus/data/repo/HabitRepository;
+Lcom/reverigma/mementideplus/data/settings/AppSettings;
+Lcom/reverigma/mementideplus/util/DateUtils;
+Lcom/reverigma/mementideplus/util/IconCatalog;

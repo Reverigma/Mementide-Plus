@@ -47,6 +47,13 @@ class AppSettings @Inject constructor(
     private val _advancedMode = MutableStateFlow(prefs.getBoolean(KEY_ADVANCED, false))
     val advancedMode: StateFlow<Boolean> = _advancedMode.asStateFlow()
 
+    /**
+     * 契约模式：默认开。关掉后只保留「打卡 + 记录」的原版形态——
+     * 不再新建契约、不显示阵与仪式特效；已有契约的入口仍保留，避免借关开关逃掉押金。
+     */
+    private val _contractMode = MutableStateFlow(prefs.getBoolean(KEY_CONTRACT_MODE, true))
+    val contractMode: StateFlow<Boolean> = _contractMode.asStateFlow()
+
     /** 统计页：是否显示月度日历（默认开） */
     private val _statsMonthCalendar = MutableStateFlow(prefs.getBoolean(KEY_STATS_MONTH, true))
     val statsMonthCalendar: StateFlow<Boolean> = _statsMonthCalendar.asStateFlow()
@@ -62,6 +69,10 @@ class AppSettings @Inject constructor(
     /** 点击卡片 emoji 弹出海报预览（默认开） */
     private val _posterTap = MutableStateFlow(prefs.getBoolean(KEY_POSTER_TAP, true))
     val posterTap: StateFlow<Boolean> = _posterTap.asStateFlow()
+
+    /** 卡片显示明细：每周目标、契约剩余天数等（默认关，卡片只留名字和连续天数） */
+    private val _cardDetail = MutableStateFlow(prefs.getBoolean(KEY_CARD_DETAIL, false))
+    val cardDetail: StateFlow<Boolean> = _cardDetail.asStateFlow()
 
     /** 更新源："gitee" 或 "github"，默认 gitee（中国境内访问更快） */
     private val _updateSource = MutableStateFlow(prefs.getString(KEY_UPDATE_SOURCE, "gitee") ?: "gitee")
@@ -102,9 +113,19 @@ class AppSettings @Inject constructor(
         _advancedMode.value = enabled
     }
 
+    fun setContractMode(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_CONTRACT_MODE, enabled) }
+        _contractMode.value = enabled
+    }
+
     fun setPosterTap(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_POSTER_TAP, enabled) }
         _posterTap.value = enabled
+    }
+
+    fun setCardDetail(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_CARD_DETAIL, enabled) }
+        _cardDetail.value = enabled
     }
 
     fun setStatsMonthCalendar(enabled: Boolean) {
@@ -202,10 +223,12 @@ class AppSettings @Inject constructor(
         private const val KEY_REMINDER_ENABLED = "reminder_enabled"
         private const val KEY_REMINDER_TIME = "reminder_time"
         private const val KEY_ADVANCED = "advanced_mode"
+        private const val KEY_CONTRACT_MODE = "contract_mode"
         private const val KEY_STATS_MONTH = "stats_month_calendar"
         private const val KEY_STATS_HEATMAP = "stats_heatmap"
         private const val KEY_STATS_ORDER = "stats_view_order"
         private const val KEY_POSTER_TAP = "poster_tap"
+        private const val KEY_CARD_DETAIL = "card_detail"
         private const val KEY_UPDATE_SOURCE = "update_source"
         private const val KEY_APP_BACKGROUND = "app_background"
         private const val KEY_GUIDE_SEEN = "guide_seen"

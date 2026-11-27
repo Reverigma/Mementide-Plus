@@ -90,6 +90,12 @@ class HomeViewModel @Inject constructor(
     /** 点击卡片 emoji 弹出海报预览。 */
     val posterTap: StateFlow<Boolean> = appSettings.posterTap
 
+    /** 卡片显示明细：每周目标、契约剩余天数等（默认关）。 */
+    val cardDetail: StateFlow<Boolean> = appSettings.cardDetail
+
+    /** 契约模式总开关：关闭后只保留打卡与记录，不再新建契约、不显示阵与仪式。 */
+    val contractMode: StateFlow<Boolean> = appSettings.contractMode
+
     /** 回前台 / 切页 / 跨天时调用，强制按当前日期重算，并推进契约判定 */
     fun refresh() {
         refreshTick.value++

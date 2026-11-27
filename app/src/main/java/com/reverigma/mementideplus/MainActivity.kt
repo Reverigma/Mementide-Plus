@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
 
                 // 功能引导：首次进入今日页展示一次，设置页可重看
                 val guideSeen by settingsVm.guideSeen.collectAsState()
+                val contractMode by settingsVm.contractMode.collectAsState()
                 var guideIndex by remember { mutableStateOf(0) }
                 var guideCardRect by remember { mutableStateOf<Rect?>(null) }
                 var guideDockRect by remember { mutableStateOf<Rect?>(null) }
@@ -234,11 +235,13 @@ class MainActivity : ComponentActivity() {
                             (guideCardRect != null || guideFabRect != null)
                         ) {
                             val hasCard = guideCardRect != null
-                            val steps = if (hasCard) listOf(
-                                GuideStep("轻点卡片", "点一下就算今天完成，再点一次可以撤销。"),
-                                GuideStep("长按卡片", "长按可以把习惯升级为契约：先押一笔钱，做到期才退。"),
-                                GuideStep("四个入口", "今日、纪念日、统计、设置，都在底部这一条。")
-                            ) else listOf(
+                            val steps = if (hasCard) buildList {
+                                add(GuideStep("轻点卡片", "点一下就算今天完成，再点一次可以撤销。"))
+                                if (contractMode) {
+                                    add(GuideStep("长按卡片", "长按可以把习惯升级为契约：先押一笔钱，做到期才退。"))
+                                }
+                                add(GuideStep("四个入口", "今日、纪念日、统计、设置，都在底部这一条。"))
+                            } else listOf(
                                 GuideStep("先建一个习惯", "点右下角的加号，写下你想坚持的事。"),
                                 GuideStep("四个入口", "今日、纪念日、统计、设置，都在底部这一条。")
                             )
