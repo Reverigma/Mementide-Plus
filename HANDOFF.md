@@ -88,6 +88,8 @@ HT_KEY_PASSWORD=<见同目录 README-凭据.txt>
 
 - v0.5.52 起改用**全新签名密钥**（RSA 2048 / PKCS12 / validity 10000 天），证书 SHA-256
   `de6e4dc2aa0de7371bf3757b504629d46106164783cf20b9e52dff35dfe5abad`，与 ≤v0.5.51（`d9c4b1fd…de8f`）不是同一把钥匙。
+- 2026-11-29：GitGuardian 报告历史提交中的 `HANDOFF.md` 曾含明文 storePassword，已轮换 keystore 口令
+  （仅改口令，密钥与证书指纹不变，老版本仍可覆盖升级）；`local.properties` 与仓库外 `README-凭据.txt` 已同步，旧口令作废。
 - keystore 与口令说明放在仓库**外**：`C:\Users\yssy\Documents\release-keys\`。
   **不要**放进 repo、交接包或任何压缩包；口令只写在那里，别抄进文档。
 - 旧 `habittrack.keystore` 已随交接包外泄（就在线上发布包内），必须停用。
